@@ -1,6 +1,8 @@
-# Digital DNA v0.5 – Artificial Neuroendocrine Engine
+# Digital DNA v0.6 – Artificial Neuroendocrine Engine
 
-New: [Artificial Attachment Engine](docs/v0.5-attachment.md).
+New: [Adaptive Persistent Engine](docs/v0.6-adaptation.md).
+
+v0.5: [Artificial Attachment Engine](docs/v0.5-attachment.md).
 
 v0.4: [Autonomous Preference Engine](docs/autonomous-preference.md) — controlled comparison of autonomous and forced exploration.
 
