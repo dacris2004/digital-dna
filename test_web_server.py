@@ -1,0 +1,61 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+try:
+    from fastapi.testclient import TestClient
+    from web_server import create_app
+except ModuleNotFoundError as e:
+    if e.name not in ('fastapi','httpx'):
+        raise
+    TestClient=None
+
+
+@unittest.skipIf(TestClient is None,'Install requirements-web.txt for web integration tests')
+class WebTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.client=TestClient(create_app(Path(self.tmp.name)/'test.sqlite3',interval=.02),
+                               base_url='http://127.0.0.1:8765')
+        self.client.__enter__()
+        self.addCleanup(self.client.__exit__,None,None,None)
+        self.headers={'X-DNA-Token':self.client.get('/api/session').json()['token']}
+
+    def test_dashboard_and_step(self):
+        self.assertEqual(self.client.get('/').status_code,200)
+        self.assertEqual(self.client.get('/static/dashboard.js').status_code,200)
+        self.assertEqual(self.client.get('/api/state').json()['step'],0)
+        self.assertEqual(self.client.post('/api/step',json={'steps':5},headers=self.headers).json()['step'],5)
+
+    def test_mutation_guards(self):
+        self.assertEqual(self.client.post('/api/step',json={'steps':1}).status_code,403)
+        self.assertEqual(self.client.post('/api/step',json={'steps':1},headers={**self.headers,'Origin':'http://evil.test'}).status_code,403)
+        self.assertEqual(self.client.post('/api/step',json={'steps':True},headers=self.headers).status_code,422)
+        self.assertEqual(self.client.get('/api/state',headers={'Host':'evil.test'}).status_code,400)
+
+    def test_observe_and_advice(self):
+        self.assertEqual(self.client.post('/api/observe',json={'brightness':.9,'contrast':0,'rms':.9,'zero_crossings':0},headers=self.headers).json()['cue'],'D')
+        result=self.client.post('/api/advise',json={},headers=self.headers).json()
+        self.assertFalse(result['executed'])
+        self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).json()['events'][0]['cue'],'D')
+
+    def test_websocket(self):
+        with self.client.websocket_connect('ws://127.0.0.1:8765/ws',headers={'Origin':'http://127.0.0.1:8765'}) as ws:
+            self.assertEqual(ws.receive_json()['mode'],'simulation')
+
+    def test_websocket_rejects_external_origin(self):
+        from starlette.websockets import WebSocketDisconnect
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect('ws://127.0.0.1:8765/ws',headers={'Origin':'http://evil.test'}):
+                pass
+
+    def test_start_pause(self):
+        self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
+        self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)
+        deadline=time.monotonic()+2
+        while self.client.get('/api/state').json()['step']==0 and time.monotonic()<deadline:
+            time.sleep(.02)
+        self.assertGreater(self.client.get('/api/state').json()['step'],0)
+        self.assertFalse(self.client.post('/api/control',json={'running':False},headers=self.headers).json()['running'])

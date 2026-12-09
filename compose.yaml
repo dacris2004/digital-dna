@@ -1,0 +1,10 @@
+services:
+  digital-dna:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - dna-data:/data
+    restart: "no"
+volumes:
+  dna-data:

@@ -1,0 +1,182 @@
+"""Digital DNA 1.0: persistent synthetic organism and society, no actuation."""
+import argparse
+import json
+import random
+import sqlite3
+from contextlib import closing, contextmanager
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from adaptive_engine import State, tick
+from attachment_engine import Attachment, Bond, unit
+from digital_dna import STIMULI
+from llm_advisor import recommend
+from perception_engine import Visual, Audio, stimulus
+from society_engine import Peer, Society
+from virtual_robot import Pose
+
+SCHEMA = 100
+MAX_BATCH = 1000
+MAX_EVENTS = 200
+VERSION = '1.0.0'
+
+
+def rng_restore(rng, data):
+    version, internal, gaussian = data
+    rng.setstate((version, tuple(internal), gaussian))
+
+
+@dataclass
+class World:
+    state: State
+    society: Society
+    cue: object = None
+    pose: Pose = field(default_factory=Pose)
+
+    @classmethod
+    def new(cls, seed, peers=4):
+        if type(seed) is not int or type(peers) is not int or not 2 <= peers <= 20:
+            raise ValueError('Integer seed and 2..20 total peers required')
+        state = State.new(seed)
+        rng = random.Random(seed)
+        members = [Peer('alpha', .65, attachment=state.attachment)]
+        members += [Peer(f'peer-{i}', rng.uniform(.35,.85)) for i in range(1,peers)]
+        return cls(state, Society(members, rng.getrandbits(64)))
+
+    def encode(self):
+        peers = [{'name':p.name,'openness':p.openness,'energy':p.energy,
+                  'attachment':None if p.name=='alpha' else asdict(p.attachment)}
+                 for p in self.society.peers.values()]
+        return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
+                           'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
+                           'cue':self.cue,'pose':asdict(self.pose)},sort_keys=True,allow_nan=False)
+
+    @classmethod
+    def decode(cls, payload):
+        data = json.loads(payload)
+        state = State.decode(json.dumps(data['state']))
+        peers = []
+        for p in data['peers']:
+            if p['name']=='alpha':
+                a = state.attachment
+            else:
+                d = p['attachment']
+                a = Attachment(d['rate'],d['decay'],{k:Bond(**v) for k,v in d['bonds'].items()})
+            peers.append(Peer(p['name'],p['openness'],p['energy'],a))
+        society = Society(peers,0)
+        rng_restore(society.rng,data['social_rng'])
+        society.step = data['social_step']
+        return cls(state,society,data['cue'],Pose(**data['pose']))
+
+    def observe(self, features):
+        if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
+            raise ValueError('Exactly four normalized features required')
+        v = Visual(unit(features['brightness']),unit(features['contrast']))
+        a = Audio(unit(features['rms']),unit(features['zero_crossings']))
+        self.cue = stimulus(v,a)
+        return self.cue
+
+    def tick(self):
+        cue = self.cue
+        self.cue = None
+        event = tick(self.state,stimulus=cue)
+        self.pose.advance(event['action'])
+        alpha = self.society.peers['alpha']
+        alpha.energy = self.state.agent.energy
+        # Alpha shares energy and attachment; no double recharge or decay.
+        social = self.society.tick(prepared=('alpha',))
+        self.state.agent.energy = alpha.energy
+        return {'step':self.state.step,'cue':cue,'action':event['action'],
+                'reward':event['reward'],'target':event['target'],
+                'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
+
+    def snapshot(self):
+        a = self.state.agent
+        return {'version':VERSION,'mode':'simulation','step':self.state.step,
+                'dna':asdict(a.dna),'energy':a.energy,'dopamine':a.dopamine,
+                'stress':a.stress,'q':list(a.q),'visits':list(a.visits),
+                'affinity':{s:self.state.attachment.value(s) for s in STIMULI},
+                'curiosity':[a.dna.curiosity_gain/(1+n)**.5 for n in a.visits],
+                'pending_cue':self.cue,'society':self.society.summary(),'pose':asdict(self.pose),
+                'advisor':recommend(self.state,stimulus=self.cue),'actuation':False}
+
+
+class Runtime:
+    """One named world per DB. Each mutation is a SQLite transaction."""
+    def __init__(self,path,seed=42,peers=4):
+        self.path = str(path)
+        with self.transaction() as db:
+            if db.execute('SELECT 1 FROM world WHERE id=1').fetchone() is None:
+                db.execute('INSERT INTO world VALUES (1,?)',(World.new(seed,peers).encode(),))
+
+    @contextmanager
+    def transaction(self):
+        with closing(sqlite3.connect(self.path,timeout=10)) as db:
+            db.execute('BEGIN IMMEDIATE')
+            with db:
+                version=db.execute('PRAGMA user_version').fetchone()[0]
+                if version not in (0,SCHEMA):
+                    raise ValueError('Use a new v1.0 SQLite database; earlier schemas are untouched')
+                if version==0:
+                    db.execute('CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL)')
+                    db.execute('CREATE TABLE events (step INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
+                    db.execute(f'PRAGMA user_version={SCHEMA}')
+                yield db
+
+    @staticmethod
+    def load(db):
+        return World.decode(db.execute('SELECT state FROM world WHERE id=1').fetchone()[0])
+
+    @staticmethod
+    def save(db,world):
+        db.execute('UPDATE world SET state=? WHERE id=1',(world.encode(),))
+
+    def advance(self,steps=1):
+        if type(steps) is not int or not 1<=steps<=MAX_BATCH:
+            raise ValueError('Steps must be an integer in 1..1000')
+        with self.transaction() as db:
+            world=self.load(db)
+            for _ in range(steps):
+                event=world.tick()
+                db.execute('INSERT INTO events VALUES (?,?)',(world.state.step,json.dumps(event,allow_nan=False)))
+            self.save(db,world)
+            return world.snapshot()
+
+    def observe(self,features):
+        with self.transaction() as db:
+            world=self.load(db)
+            cue=world.observe(features)
+            self.save(db,world)
+            return {'cue':cue,'applies_to':'next_tick'}
+
+    def status(self,limit=20):
+        if type(limit) is not int or not 0<=limit<=MAX_EVENTS:
+            raise ValueError('Event limit 0..200 required')
+        with self.transaction() as db:
+            result=self.load(db).snapshot()
+            result['events']=[json.loads(r[0]) for r in db.execute('SELECT payload FROM events ORDER BY step DESC LIMIT ?',(limit,))]
+            return result
+
+    def advise(self,provider=None):
+        with self.transaction() as db:
+            world=self.load(db)
+        # No external request while holding the SQLite lock.
+        result=recommend(world.state,provider,world.cue)
+        return {'step':world.state.step,**result}
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--db',type=Path,default=Path('world.sqlite3'))
+    p.add_argument('--seed',type=int,default=42)
+    p.add_argument('--peers',type=int,default=4)
+    p.add_argument('--steps',type=int,default=0)
+    a=p.parse_args()
+    runtime=Runtime(a.db,a.seed,a.peers)
+    if a.steps:
+        runtime.advance(a.steps)
+    print(json.dumps(runtime.status(),indent=2))
+
+
+if __name__=='__main__':
+    main()
