@@ -35,8 +35,11 @@ class Society:
         self.rng = random.Random(seed)
         self.step = 0
 
-    def tick(self):
+    def tick(self, prepared=()):
+        # Shared agents may already have recharged and decayed in this tick.
         for p in self.peers.values():
+            if p.name in prepared:
+                continue
             p.energy = min(1.,p.energy+RECHARGE)
             p.attachment.elapse()
         # One proposal per tick, weighted by learned affinity and exploration.
