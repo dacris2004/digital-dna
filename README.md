@@ -1,6 +1,8 @@
-# Digital DNA v0.4 – Artificial Neuroendocrine Engine
+# Digital DNA v0.5 – Artificial Neuroendocrine Engine
 
-New: [Autonomous Preference Engine](docs/autonomous-preference.md) — controlled comparison of autonomous and forced exploration.
+New: [Artificial Attachment Engine](docs/v0.5-attachment.md).
+
+v0.4: [Autonomous Preference Engine](docs/autonomous-preference.md) — controlled comparison of autonomous and forced exploration.
 
 v0.3: [Persistent Memory Engine](docs/persistent-memory.md) — SQLite checkpoints, deterministic resume and experience journal.
 
