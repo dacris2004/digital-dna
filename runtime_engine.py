@@ -4,7 +4,7 @@ import json
 import random
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from adaptive_engine import State, tick
@@ -13,6 +13,7 @@ from digital_dna import STIMULI
 from llm_advisor import recommend
 from perception_engine import Visual, Audio, stimulus
 from society_engine import Peer, Society
+from virtual_robot import Pose
 
 SCHEMA = 100
 MAX_BATCH = 1000
@@ -30,6 +31,7 @@ class World:
     state: State
     society: Society
     cue: object = None
+    pose: Pose = field(default_factory=Pose)
 
     @classmethod
     def new(cls, seed, peers=4):
@@ -47,7 +49,7 @@ class World:
                  for p in self.society.peers.values()]
         return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
                            'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
-                           'cue':self.cue},sort_keys=True,allow_nan=False)
+                           'cue':self.cue,'pose':asdict(self.pose)},sort_keys=True,allow_nan=False)
 
     @classmethod
     def decode(cls, payload):
@@ -64,7 +66,7 @@ class World:
         society = Society(peers,0)
         rng_restore(society.rng,data['social_rng'])
         society.step = data['social_step']
-        return cls(state,society,data['cue'])
+        return cls(state,society,data['cue'],Pose(**data['pose']))
 
     def observe(self, features):
         if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
@@ -78,6 +80,7 @@ class World:
         cue = self.cue
         self.cue = None
         event = tick(self.state,stimulus=cue)
+        self.pose.advance(event['action'])
         alpha = self.society.peers['alpha']
         alpha.energy = self.state.agent.energy
         # Alpha shares energy and attachment; no double recharge or decay.
@@ -85,7 +88,7 @@ class World:
         self.state.agent.energy = alpha.energy
         return {'step':self.state.step,'cue':cue,'action':event['action'],
                 'reward':event['reward'],'target':event['target'],
-                'energy':alpha.energy,'social':social,'actuation':False}
+                'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
 
     def snapshot(self):
         a = self.state.agent
@@ -94,7 +97,7 @@ class World:
                 'stress':a.stress,'q':list(a.q),'visits':list(a.visits),
                 'affinity':{s:self.state.attachment.value(s) for s in STIMULI},
                 'curiosity':[a.dna.curiosity_gain/(1+n)**.5 for n in a.visits],
-                'pending_cue':self.cue,'society':self.society.summary(),
+                'pending_cue':self.cue,'society':self.society.summary(),'pose':asdict(self.pose),
                 'advisor':recommend(self.state,stimulus=self.cue),'actuation':False}
 
 
