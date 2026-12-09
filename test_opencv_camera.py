@@ -7,7 +7,7 @@ try:
 except ImportError:
     cv2=None
 
-from opencv_camera import extract,object_boxes,read_frame
+from opencv_camera import extract,object_boxes,read_frame,load_face_detector,face_boxes
 
 
 @unittest.skipIf(cv2 is None,'OpenCV optional dependency')
@@ -31,6 +31,18 @@ class OpenCVTests(unittest.TestCase):
         result=object_boxes(FakeNet(),np.zeros((100,100,3),dtype=np.uint8))
         self.assertEqual(len(result),1)
         self.assertEqual(result[0][0],'person')
+
+    def test_bundled_face_cascade(self):
+        cascade=load_face_detector()
+        self.assertEqual(face_boxes(cascade,np.zeros((100,100,3),dtype=np.uint8)),[])
+
+    def test_face_coordinates(self):
+        cascade=Mock()
+        cascade.detectMultiScale.return_value=[(50,60,100,120)]
+        boxes=face_boxes(cascade,np.zeros((960,1280,3),dtype=np.uint8))
+        self.assertEqual(boxes,[('face',None,(100,120,300,360))])
+        gray=cascade.detectMultiScale.call_args.args[0]
+        self.assertEqual(gray.shape,(480,640))
 
     def test_invalid_frame(self):
         with self.assertRaises(ValueError):
