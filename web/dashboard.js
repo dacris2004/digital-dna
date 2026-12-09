@@ -40,6 +40,14 @@ function render(s){
     const mem=byId('visionMemory');mem.replaceChildren();
     for(const [bin,label] of Object.entries(s.vision.labels)){const b=s.vision.bins[bin];const p=document.createElement('p');p.textContent=bin+' / '+label+' · samples '+(b?.samples||0)+' · consumed '+(b?.consumed||0)+' · matching actions '+(b?.matches||0);mem.append(p);}
   }
+  if(s.presence){
+    const p=s.presence;
+    text('presenceStatus',{'unknown':'UNKNOWN / NO CURRENT SAMPLE','face_detected':'FACE DETECTED','no_face_detected':'NO FACE DETECTED'}[p.status]||'UNKNOWN');
+    text('presenceStats','Observed positive intervals: '+p.present_seconds.toFixed(1)+' s · detections '+p.appearances+' · losses '+p.disappearances+' · samples '+p.samples);
+    text('presenceAttention','Pending simulated novelty attention: '+pct(p.attention));
+    const list=byId('presenceEvents');list.replaceChildren();
+    for(const e of p.events.slice(-5).reverse()){const row=document.createElement('p');row.textContent='Sample '+e.sample+' · '+e.event;list.append(row);}
+  }
   if(s.error)text('message',s.error);
   controls();
 }

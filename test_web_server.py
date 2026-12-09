@@ -61,6 +61,16 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/state').json()['vision']['total'],1)
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).json()['events'][0]['cue_source'],'visual')
 
+    def test_presence_endpoint(self):
+        self.assertEqual(self.client.post('/api/presence',json={'detected':True}).status_code,403)
+        self.assertEqual(self.client.post('/api/presence',json={'detected':1},headers=self.headers).status_code,422)
+        self.assertEqual(self.client.post('/api/presence',json={'detected':True,'identity':'x'},headers=self.headers).status_code,422)
+        for _ in range(2):
+            r=self.client.post('/api/presence',json={'detected':True},headers=self.headers)
+        self.assertEqual(r.json()['status'],'face_detected')
+        self.assertEqual(self.client.get('/api/state').json()['presence']['appearances'],1)
+        self.assertEqual(self.client.post('/api/presence',json={'stop':True},headers=self.headers).json()['status'],'unknown')
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)
