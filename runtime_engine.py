@@ -21,7 +21,7 @@ from social_perception import PresenceMemory
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 
 
 def rng_restore(rng, data):
@@ -89,12 +89,16 @@ class World:
         self.visual_pending = True
         return self.cue
 
-    def tick(self):
+    def tick(self, now=None, enable_attention=True):
+        if now is None:
+            now=time.time()
         cue = self.cue
         visual = self.visual_pending
         self.cue = None
         self.visual_pending = False
-        attention=self.presence.consume_attention(time.time())
+        attention=self.presence.consume_attention(now)
+        if not enable_attention:
+            attention=0.
         event = tick(self.state,stimulus=cue,attention=attention)
         if visual:
             self.vision.outcome(cue,event['action'],event['reward'])

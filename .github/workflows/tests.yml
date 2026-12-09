@@ -35,3 +35,7 @@ jobs:
           node --check web/dashboard.js
           node --check web/camera.js
           node web/test_visual_features.cjs
+
+      - name: Synthetic attention benchmark
+        if: matrix.python-version == '3.12'
+        run: python experiment_lab.py
