@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -41,10 +42,20 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).json()['events'][0]['cue'],'D')
 
     def test_websocket(self):
-        with self.client.websocket_connect('/ws',headers={'Origin':'http://127.0.0.1:8765'}) as ws:
+        with self.client.websocket_connect('ws://127.0.0.1:8765/ws',headers={'Origin':'http://127.0.0.1:8765'}) as ws:
             self.assertEqual(ws.receive_json()['mode'],'simulation')
+
+    def test_websocket_rejects_external_origin(self):
+        from starlette.websockets import WebSocketDisconnect
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect('ws://127.0.0.1:8765/ws',headers={'Origin':'http://evil.test'}):
+                pass
 
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)
+        deadline=time.monotonic()+2
+        while self.client.get('/api/state').json()['step']==0 and time.monotonic()<deadline:
+            time.sleep(.02)
+        self.assertGreater(self.client.get('/api/state').json()['step'],0)
         self.assertFalse(self.client.post('/api/control',json={'running':False},headers=self.headers).json()['running'])
