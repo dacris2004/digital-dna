@@ -51,6 +51,16 @@ class WebTests(unittest.TestCase):
             with self.client.websocket_connect('ws://127.0.0.1:8765/ws',headers={'Origin':'http://evil.test'}):
                 pass
 
+    def test_visual_endpoint(self):
+        data=dict(brightness=.8,contrast=.2,motion=.1,red=.7,green=.6,blue=.5,edges=.1)
+        self.assertEqual(self.client.post('/api/vision',json=data).status_code,403)
+        result=self.client.post('/api/vision',json=data,headers=self.headers)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()['cue'],'D')
+        self.assertEqual(self.client.post('/api/vision',json={**data,'frame':'raw'},headers=self.headers).status_code,422)
+        self.assertEqual(self.client.get('/api/state').json()['vision']['total'],1)
+        self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).json()['events'][0]['cue_source'],'visual')
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)

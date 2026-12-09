@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {extract}=require('./visual_features.js');
+const frame=(values)=>Uint8ClampedArray.from(values.flatMap(x=>[x,x,x,255]));
+let black=extract(frame([0,0,0,0]),2,2);
+assert.equal(black.features.brightness,0);
+assert.equal(black.features.motion,0);
+let white=extract(frame([255,255,255,255]),2,2,black.gray);
+assert.ok(Math.abs(white.features.motion-1)<1e-6);
+assert.ok(Math.abs(white.features.brightness-1)<1e-6);
+let checker=extract(frame([0,255,255,0]),2,2);
+assert.ok(Math.abs(checker.features.contrast-.5)<1e-6);
+assert.ok(Math.abs(checker.features.edges-1)<1e-6);
+assert.equal(extract(frame([0,255,255,0]),2,2,checker.gray).features.motion,0);
+let red=extract(Uint8ClampedArray.from([255,0,0,255]),1,1);
+assert.equal(red.features.red,1);assert.equal(red.features.green,0);
+assert.throws(()=>extract(frame([0]),2,2));
+console.log('Visual feature tests passed');

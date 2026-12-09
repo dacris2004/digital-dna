@@ -7,6 +7,8 @@ const pct=n=>(100*n).toFixed(1)+'%';
 function text(id,s){byId(id).textContent=s;}
 function controls(){
   for(const id of buttons) byId(id).disabled=!connected||busy||(id==='capture'&&capturing);
+  if(window.DNACamera)window.DNACamera.controls(connected,busy,capturing);
+  byId('capture').disabled ||= Boolean(window.DNACamera?.active());
   byId('start').disabled ||= running;
   for(const id of ['pause']) byId(id).disabled ||= !running;
   for(const id of ['step','batch']) byId(id).disabled ||= running;
@@ -30,6 +32,14 @@ function render(s){
   for(const [name,p] of Object.entries(s.society.peers)){const node=document.createElement('p');node.textContent=name+' · energy '+pct(p.energy)+' · preferred '+(p.preferred||'—');peers.append(node);}
   const rows=byId('events');rows.replaceChildren();
   for(const e of s.events){const tr=document.createElement('tr');for(const v of [e.step,e.cue||'—',e.action,e.reward??'—',pct(e.energy),e.social.a+' / '+e.social.b+(e.social.mutual?' accepted':' declined')]){const td=document.createElement('td');td.textContent=v;tr.append(td);}rows.append(tr);}
+  if(s.vision){
+    const m=byId('visionMeters');m.replaceChildren();
+    const last=s.vision.latest;
+    if(last.features)for(const [name,value] of Object.entries(last.features))meter(m,name,value);
+    text('visionLatest','Samples '+s.vision.total+' · latest '+(last.cue||'—'));
+    const mem=byId('visionMemory');mem.replaceChildren();
+    for(const [bin,label] of Object.entries(s.vision.labels)){const b=s.vision.bins[bin];const p=document.createElement('p');p.textContent=bin+' / '+label+' · samples '+(b?.samples||0)+' · consumed '+(b?.consumed||0)+' · matching actions '+(b?.matches||0);mem.append(p);}
+  }
   if(s.error)text('message',s.error);
   controls();
 }
@@ -47,7 +57,7 @@ async function connect(){
     socket=new WebSocket('ws://'+location.host+'/ws');
     socket.onopen=()=>{connected=true;controls();};
     socket.onmessage=e=>render(JSON.parse(e.data));
-    socket.onclose=()=>{connected=false;controls();text('status','DISCONNECTED');retry=setTimeout(connect,1500);};
+    socket.onclose=()=>{connected=false;if(window.DNACamera)window.DNACamera.stop();controls();text('status','DISCONNECTED');retry=setTimeout(connect,1500);};
     socket.onerror=()=>socket.close();
   }catch(e){connected=false;controls();retry=setTimeout(connect,1500);}
 }
@@ -58,7 +68,7 @@ byId('batch').onclick=()=>post('/api/step',{steps:100});
 byId('advise').onclick=async()=>{const r=await post('/api/advise',{});if(r)text('advisor','Suggested '+r.action+' · '+r.source+' · not executed · tick '+r.step);};
 for(const [i,n] of [...'ABCD'].entries())byId('cue'+n).onclick=()=>post('/api/observe',{brightness:i>=2?.8:.2,contrast:0,rms:i%2?.5:.1,zero_crossings:0});
 byId('capture').onclick=async()=>{
-  if(capturing)return;
+  if(capturing||window.DNACamera?.active())return;
   capturing=true;controls();
   let stream=null,ctx=null,video=null;
   try{
