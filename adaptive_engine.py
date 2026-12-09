@@ -43,17 +43,19 @@ class State:
         return cls(agent, rng, attachment, data['step'])
 
 
-def tick(state, stimulus=None):
+def tick(state, stimulus=None, attention=0.):
     """Fixed synthetic environment reverses after 120 ticks; rest is an option."""
     if stimulus is not None and stimulus not in tuple(STIMULI):
         raise ValueError('Expected an abstract A-D cue')
+    if not isinstance(attention,(int,float)) or not 0 <= attention <= 1:
+        raise ValueError('Attention must be in [0,1]')
     a = state.agent
     a.energy = min(1., a.energy + RECHARGE)
     target = 0 if state.step < SWITCH_STEP else 2
     state.attachment.elapse()
     choices = [i for i,c in enumerate(COSTS) if c <= a.energy] + [None]
     scores = [a.utility(i, COSTS[i], 'full', a.energy) +
-              .2*state.attachment.value(STIMULI[i]) + (.08 if STIMULI[i] == stimulus else 0.) if i is not None
+              .2*state.attachment.value(STIMULI[i]) + (.08*(1+attention) if STIMULI[i] == stimulus else 0.) if i is not None
               else .25 + .5*(1-a.energy) for i in choices]
     peak = max(scores)
     weights = [math.exp((s-peak)/a.dna.temperature) for s in scores]

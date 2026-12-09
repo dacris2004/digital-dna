@@ -45,7 +45,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 1.1',version='1.1.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 1.2',version='1.2.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -114,6 +114,13 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     async def vision(body:dict):
         try:
             return runtime.observe_visual(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/presence')
+    async def presence(body:dict):
+        try:
+            return runtime.observe_presence(body)
         except ValueError as exc:
             raise HTTPException(422,str(exc))
 

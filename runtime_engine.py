@@ -3,6 +3,7 @@ import argparse
 import json
 import random
 import sqlite3
+import time
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -15,11 +16,12 @@ from perception_engine import Visual, Audio, stimulus
 from society_engine import Peer, Society
 from virtual_robot import Pose
 from visual_memory import VisualMemory
+from social_perception import PresenceMemory
 
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 
 
 def rng_restore(rng, data):
@@ -35,6 +37,7 @@ class World:
     pose: Pose = field(default_factory=Pose)
     vision: VisualMemory = field(default_factory=VisualMemory)
     visual_pending: bool = False
+    presence: PresenceMemory = field(default_factory=PresenceMemory)
 
     @classmethod
     def new(cls, seed, peers=4):
@@ -52,7 +55,7 @@ class World:
                  for p in self.society.peers.values()]
         return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
                            'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
-                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending},sort_keys=True,allow_nan=False)
+                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence)},sort_keys=True,allow_nan=False)
 
     @classmethod
     def decode(cls, payload):
@@ -70,7 +73,7 @@ class World:
         rng_restore(society.rng,data['social_rng'])
         society.step = data['social_step']
         return cls(state,society,data['cue'],Pose(**data['pose']),
-                   VisualMemory(**data.get('vision',{})),data.get('visual_pending',False))
+                   VisualMemory(**data.get('vision',{})),data.get('visual_pending',False),PresenceMemory(**data.get('presence',{})))
 
     def observe(self, features):
         if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
@@ -91,7 +94,8 @@ class World:
         visual = self.visual_pending
         self.cue = None
         self.visual_pending = False
-        event = tick(self.state,stimulus=cue)
+        attention=self.presence.consume_attention(time.time())
+        event = tick(self.state,stimulus=cue,attention=attention)
         if visual:
             self.vision.outcome(cue,event['action'],event['reward'])
         self.pose.advance(event['action'])
@@ -101,7 +105,7 @@ class World:
         social = self.society.tick(prepared=('alpha',))
         self.state.agent.energy = alpha.energy
         return {'step':self.state.step,'cue':cue,'cue_source':'visual' if visual else ('synthetic' if cue else None),'action':event['action'],
-                'reward':event['reward'],'target':event['target'],
+                'reward':event['reward'],'target':event['target'],'social_attention':attention,
                 'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
 
     def snapshot(self):
@@ -111,7 +115,7 @@ class World:
                 'stress':a.stress,'q':list(a.q),'visits':list(a.visits),
                 'affinity':{s:self.state.attachment.value(s) for s in STIMULI},
                 'curiosity':[a.dna.curiosity_gain/(1+n)**.5 for n in a.visits],
-                'pending_cue':self.cue,'vision':self.vision.snapshot(),'society':self.society.summary(),'pose':asdict(self.pose),
+                'pending_cue':self.cue,'vision':self.vision.snapshot(),'presence':self.presence.snapshot(time.time()),'society':self.society.summary(),'pose':asdict(self.pose),
                 'advisor':recommend(self.state,stimulus=self.cue),'actuation':False}
 
 
@@ -169,6 +173,21 @@ class Runtime:
             cue=world.observe_visual(features)
             self.save(db,world)
             return {'cue':cue,'applies_to':'next_tick','samples':world.vision.total}
+
+    def observe_presence(self,body):
+        if not isinstance(body,dict) or (set(body)!={'detected'} and body!={'stop':True}):
+            raise ValueError('Expected boolean detected or stop=true')
+        if 'stop' in body and body['stop'] is not True:
+            raise ValueError('stop must be true')
+        with self.transaction() as db:
+            world=self.load(db)
+            now=time.time()
+            if 'stop' in body:
+                world.presence.end(now)
+            else:
+                world.presence.observe(body['detected'],now)
+            self.save(db,world)
+            return world.presence.snapshot(now)
 
     def status(self,limit=20):
         if type(limit) is not int or not 0<=limit<=MAX_EVENTS:
