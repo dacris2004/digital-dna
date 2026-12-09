@@ -1,8 +1,10 @@
-# Digital DNA v1.2 — Social Perception Engine
+# Digital DNA v1.3 — Experiment Lab
 
 **Experimental simulation, not physical robot control.**
 
-New: [Anonymous social perception and camera settings](docs/v1.2-social.md).
+New: [Controlled attention experiments](docs/v1.3-lab.md).
+
+v1.2: [Anonymous social perception and camera settings](docs/v1.2-social.md).
 
 v1.1: [Live camera, visual memory and optional OpenCV](docs/v1.1-vision.md).
 
