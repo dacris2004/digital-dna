@@ -1,6 +1,8 @@
-# Digital DNA v0.6 – Artificial Neuroendocrine Engine
+# Digital DNA v0.7 – Artificial Neuroendocrine Engine
 
-New: [Adaptive Persistent Engine](docs/v0.6-adaptation.md).
+New: [Synthetic Society](docs/v0.7-society.md).
+
+v0.6: [Adaptive Persistent Engine](docs/v0.6-adaptation.md).
 
 v0.5: [Artificial Attachment Engine](docs/v0.5-attachment.md).
 
