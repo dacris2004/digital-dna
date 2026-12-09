@@ -1,0 +1,27 @@
+# Digital DNA v0.2 – Artificial Neuroendocrine Engine
+
+Prototip experimental, Python 3.9+, fără dependențe externe. Nu necesită LLM sau API. Modelul nu reprezintă un sistem neuroendocrin biologic validat.
+
+## Rulare
+
+```sh
+python3 digital_dna.py
+python3 -m unittest -v
+python3 digital_dna.py --attachment-gain 0 --out results-ablation
+```
+
+Rezultatele implicite sunt în `results/summary.json` și `results/trials.csv`. `v01_reference.py` păstrează codul anterior. Cinci semințe fixe, 100 agenți per sămânță, 240 expuneri de antrenare și 240 expuneri de extincție.
+
+## Metodă
+
+Fiecare agent primește expuneri echilibrate la patru stimuli abstracți. Un stimul, diferit între agenți, oferă recompensă binară cu probabilitate 0.85; ceilalți cu 0.25. Valoarea Q se actualizează cu rata 0.12; memoria asociativă B cu rata 0.035. Dopamina artificială este o medie a erorii de predicție transformate, stresul o medie a omisiunii recompensei. Curiozitatea este invers proporțională cu rădăcina numărului de expuneri plus unu. Homeostazia mărește costul sub buget energetic redus în modelul complet și cel fără atașament.
+
+După antrenare, stimulul cu valoarea Q maximă este comparat cu următorul din clasament. Ambele opțiuni sunt testate fără feedback: nu se livrează recompensă și nu se actualizează valorile. Nu se presupune că agentul știe că recompensa viitoare va fi zero. Costul este plătit la alegere. Fiecare probă este independentă, cu stare și buget restabilite; nu simulează cheltuieli cumulative. Bugete 1 și 0.5; costuri absolute 0–1. Dacă un cost depășește bugetul, alegerea este interzisă. La buget 1, costul 0.4 înseamnă 40% din buget. Extincția constă în expuneri echilibrate cu recompensă explicit zero; identitatea stimulilor testați rămâne fixă.
+
+Patru politici evaluate pe aceleași stări de antrenare, cu aceeași tragere aleatorie per probă: completă, fără termenul B, doar Q, fără învățare (utilitate constantă minus cost). Nu sunt patru populații independente. Politica fără învățare ignoră starea învățată. Politica softmax binară are 8% explorare uniformă; chiar și la diferențe mari de utilitate, unele alegeri sunt exploratorii. Expunerile sunt echilibrate, așadar termenul de curiozitate se anulează în comparația principală.
+
+## Limite și interpretare
+
+Coeficienții sunt ilustrativi, nu estimați din date biologice. Diferența între politici este în parte construită în formula utilității; nu este dovada apariției spontane a unei dorințe. Costul este artificial. Nu se măsoară emoții, conștiință, orientare sexuală sau relații umane. Modelul utilizează stimuli abstracți, fără date personale. Memoria este în RAM; persistența între sesiuni este rezervată versiunii 0.3. Testele sunt simulări, nu validare pe roboți fizici. Intervalele min/max pe semințe nu sunt intervale de încredere.
+
+Următorul experiment: memorie persistentă în SQLite, expuneri alese autonom, buget acumulativ, comparație cu recompensă întârziată și sensibilitate la parametri.
