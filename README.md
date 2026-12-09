@@ -1,4 +1,8 @@
-# Digital DNA v0.2 – Artificial Neuroendocrine Engine
+# Digital DNA v0.3 – Artificial Neuroendocrine Engine
+
+New: [Persistent Memory Engine](docs/persistent-memory.md) — SQLite checkpoints, deterministic resume and experience journal.
+
+## v0.2 reference experiment
 
 Prototip experimental, Python 3.9+, fără dependențe externe. Nu necesită LLM sau API. Modelul nu reprezintă un sistem neuroendocrin biologic validat.
 
