@@ -7,7 +7,7 @@
     let red=0,green=0,blue=0,sum=0,sq=0,changed=0,edges=0,pairs=0;
     for(let i=0;i<n;i++){
       const r=rgba[i*4]/255,g=rgba[i*4+1]/255,b=rgba[i*4+2]/255;
-      const v=.299*r+.587*g+.114*b;
+      const v=Math.fround(.299*r+.587*g+.114*b);
       gray[i]=v;red+=r;green+=g;blue+=b;sum+=v;sq+=v*v;
       if(previous&&previous.length===n)changed+=Math.abs(v-previous[i]);
       if(i%w){edges+=Math.abs(v-gray[i-1]);pairs++;}
