@@ -8,6 +8,7 @@ import urllib.request
 
 from llm_advisor import NoRedirect
 from visual_memory import validate
+from camera_config import camera_index
 
 VOC = ('background','aeroplane','bicycle','bird','boat','bottle','bus','car','cat',
        'chair','cow','diningtable','dog','horse','motorbike','person','pottedplant',
@@ -128,7 +129,8 @@ def read_frame(capture, timeout=8., pump=None):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port',type=int,default=8765)
-    parser.add_argument('--camera',type=int,default=0)
+    parser.add_argument('--camera',type=int,default=None,help='Overrides DIGITAL_DNA_CAMERA in environment or .env')
+    parser.add_argument('--social',action='store_true',help='Opt in to anonymous face-presence observations in local dashboard')
     parser.add_argument('--backend',choices=('auto','avfoundation','any'),default='auto')
     parser.add_argument('--frame-timeout',type=float,default=8.,help='Retry window in seconds for missing frames')
     parser.add_argument('--probe',action='store_true',help='Test camera without API, preview or detection')
@@ -137,6 +139,11 @@ def main():
     parser.add_argument('--model-config',help='Local MobileNet-SSD VOC Caffe prototxt')
     parser.add_argument('--model-weights',help='Matching local caffemodel file')
     args=parser.parse_args()
+    try:
+        if args.camera is None:
+            args.camera=camera_index()
+    except ValueError as exc:
+        parser.error(str(exc))
     if not math.isfinite(args.frame_timeout) or not 1<=args.frame_timeout<=60:
         parser.error('Frame timeout must be 1..60 seconds')
     if args.camera<0 or bool(args.model_config)!=bool(args.model_weights):
@@ -146,10 +153,12 @@ def main():
     except ImportError:
         parser.error('Install requirements-vision.txt first')
     capture=None
+    api=None
+    social_started=False
     try:
         api=None if args.probe else LocalAPI(args.port)
         net=cv2.dnn.readNetFromCaffe(args.model_config,args.model_weights) if args.model_config and not args.probe else None
-        faces=load_face_detector() if (args.detect_face or args.detect_person) and not args.probe else None
+        faces=load_face_detector() if (args.detect_face or args.detect_person or args.social) and not args.probe else None
         hog=None
         if args.detect_person and not args.probe:
             hog=cv2.HOGDescriptor()
@@ -185,6 +194,10 @@ def main():
                     detected_faces=face_boxes(faces,frame)
                     boxes.extend(detected_faces)
                     label+=f' | Faces: {len(detected_faces)}'
+                    if args.social:
+                        social_started=True
+                        presence=api.request('/api/presence',{'detected':bool(detected_faces)})
+                        label+=' | '+presence['status']
                 next_sample=time.monotonic()+.5
             for name,confidence,(x1,y1,x2,y2) in boxes:
                 color=(255,200,0) if name=='face' else (0,255,0)
@@ -206,6 +219,11 @@ def main():
         if capture is not None:
             capture.release()
             cv2.destroyAllWindows()
+        if social_started and api is not None:
+            try:
+                api.request('/api/presence',{'stop':True})
+            except (OSError,ValueError,KeyError):
+                pass  # Server marks stale observations unknown.
 
 
 if __name__=='__main__':

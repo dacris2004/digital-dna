@@ -1,8 +1,10 @@
-# Digital DNA v1.1 — Visual Perception Engine
+# Digital DNA v1.2 — Social Perception Engine
 
 **Experimental simulation, not physical robot control.**
 
-New: [Live camera, visual memory and optional OpenCV](docs/v1.1-vision.md).
+New: [Anonymous social perception and camera settings](docs/v1.2-social.md).
+
+v1.1: [Live camera, visual memory and optional OpenCV](docs/v1.1-vision.md).
 
 [Installation, dashboard, API, local LLM, Docker and ROS 2 telemetry](docs/v1.0-runtime.md).
 
