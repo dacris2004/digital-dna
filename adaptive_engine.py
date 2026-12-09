@@ -45,7 +45,7 @@ class State:
 
 def tick(state, stimulus=None):
     """Fixed synthetic environment reverses after 120 ticks; rest is an option."""
-    if stimulus is not None and stimulus not in STIMULI:
+    if stimulus is not None and stimulus not in tuple(STIMULI):
         raise ValueError('Expected an abstract A-D cue')
     a = state.agent
     a.energy = min(1., a.energy + RECHARGE)

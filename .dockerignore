@@ -1,0 +1,6 @@
+*
+!*.py
+!requirements-web.txt
+!web/
+!web/**
+!Dockerfile

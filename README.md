@@ -1,4 +1,20 @@
-# Digital DNA v0.9 – Artificial Neuroendocrine Engine
+# Digital DNA v1.0 — Integrated Virtual Organism
+
+**Experimental simulation, not physical robot control.**
+
+[Installation, dashboard, API, local LLM, Docker and ROS 2 telemetry](docs/v1.0-runtime.md).
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-web.txt
+python -m unittest -v
+python web_server.py
+```
+
+Open http://127.0.0.1:8765. The world starts paused. Use a maintained Python (3.12 recommended).
+
+The original experiments remain below as historical documentation.
 
 New: [Local LLM Advisor](docs/v0.9-llm.md).
 
