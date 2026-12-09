@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock, patch
 
 try:
     import cv2
@@ -6,7 +7,7 @@ try:
 except ImportError:
     cv2=None
 
-from opencv_camera import extract,object_boxes
+from opencv_camera import extract,object_boxes,read_frame
 
 
 @unittest.skipIf(cv2 is None,'OpenCV optional dependency')
@@ -34,3 +35,26 @@ class OpenCVTests(unittest.TestCase):
     def test_invalid_frame(self):
         with self.assertRaises(ValueError):
             extract(None)
+
+
+class FrameRetryTests(unittest.TestCase):
+    def test_transient_empty_frames(self):
+        capture=Mock()
+        frame=Mock(size=100)
+        capture.read.side_effect=[(False,None),(True,None),(True,Mock(size=0)),(True,frame)]
+        with patch('opencv_camera.time.sleep'):
+            self.assertIs(read_frame(capture),frame)
+        self.assertEqual(capture.read.call_count,4)
+
+    def test_timeout(self):
+        capture=Mock()
+        capture.read.return_value=(False,None)
+        with patch('opencv_camera.time.monotonic',side_effect=[0,0.2,1.1]), patch('opencv_camera.time.sleep'):
+            with self.assertRaisesRegex(ValueError,'no valid frames'):
+                read_frame(capture,1)
+
+    def test_cancel_during_retry(self):
+        capture=Mock()
+        capture.read.return_value=(False,None)
+        with self.assertRaises(KeyboardInterrupt):
+            read_frame(capture,pump=lambda:ord('q'))

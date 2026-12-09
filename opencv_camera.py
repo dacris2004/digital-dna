@@ -78,14 +78,34 @@ class LocalAPI:
         return self.request('/api/vision',validate(features))
 
 
+def read_frame(capture, timeout=8., pump=None):
+    """Retry transient empty frames during camera initialization or interruption."""
+    deadline = time.monotonic() + timeout
+    while True:
+        ok, frame = capture.read()
+        if ok and frame is not None and getattr(frame, 'size', 0) > 0:
+            return frame
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError('Camera opened but no valid frames received; stop other camera apps, check macOS camera permission, or try --camera 1 / --backend any')
+        if pump is not None and pump() in (ord('q'), ord('Q'), 27):
+            raise KeyboardInterrupt
+        time.sleep(min(.1, remaining))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port',type=int,default=8765)
     parser.add_argument('--camera',type=int,default=0)
+    parser.add_argument('--backend',choices=('auto','avfoundation','any'),default='auto')
+    parser.add_argument('--frame-timeout',type=float,default=8.,help='Retry window in seconds for missing frames')
+    parser.add_argument('--probe',action='store_true',help='Test camera without API, preview or detection')
     parser.add_argument('--detect-person',action='store_true',help='Generic HOG person detector, no identity recognition')
     parser.add_argument('--model-config',help='Local MobileNet-SSD VOC Caffe prototxt')
     parser.add_argument('--model-weights',help='Matching local caffemodel file')
     args=parser.parse_args()
+    if not math.isfinite(args.frame_timeout) or not 1<=args.frame_timeout<=60:
+        parser.error('Frame timeout must be 1..60 seconds')
     if args.camera<0 or bool(args.model_config)!=bool(args.model_weights):
         parser.error('Nonnegative camera index; both trusted model files or neither')
     try:
@@ -94,21 +114,24 @@ def main():
         parser.error('Install requirements-vision.txt first')
     capture=None
     try:
-        api=LocalAPI(args.port)
-        net=cv2.dnn.readNetFromCaffe(args.model_config,args.model_weights) if args.model_config else None
+        api=None if args.probe else LocalAPI(args.port)
+        net=cv2.dnn.readNetFromCaffe(args.model_config,args.model_weights) if args.model_config and not args.probe else None
         hog=None
-        if args.detect_person:
+        if args.detect_person and not args.probe:
             hog=cv2.HOGDescriptor()
             hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
-        capture=cv2.VideoCapture(args.camera,cv2.CAP_AVFOUNDATION if sys.platform=='darwin' else cv2.CAP_ANY)
+        backend=cv2.CAP_AVFOUNDATION if args.backend=='avfoundation' or (args.backend=='auto' and sys.platform=='darwin') else cv2.CAP_ANY
+        capture=cv2.VideoCapture(args.camera,backend)
         if not capture.isOpened():
             raise ValueError('Camera unavailable; check OS permission and camera index')
+        print(f'Camera {args.camera} opened ({capture.getBackendName()}); waiting for first valid frame...',flush=True)
+        frame=read_frame(capture,args.frame_timeout)
+        print(f'Valid frame: {frame.shape[1]}x{frame.shape[0]}',flush=True)
+        if args.probe:
+            return
         previous=None; next_sample=0.; boxes=[]; label='Starting'
         print('Camera active locally. Press Q in preview or Ctrl-C to stop.')
         while True:
-            ok,frame=capture.read()
-            if not ok:
-                raise ValueError('Camera frame unavailable')
             now=time.monotonic()
             if now>=next_sample:
                 features,previous=extract(frame,previous)
@@ -134,6 +157,7 @@ def main():
                 break
             if cv2.getWindowProperty('Digital DNA - local camera (Q to stop)',cv2.WND_PROP_VISIBLE)<1:
                 break
+            frame=read_frame(capture,args.frame_timeout,lambda:cv2.waitKey(1)&0xff)
     except KeyboardInterrupt:
         pass
     except (OSError,ValueError,KeyError,cv2.error) as exc:
