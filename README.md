@@ -1,6 +1,8 @@
-# Digital DNA v0.8 – Artificial Neuroendocrine Engine
+# Digital DNA v0.9 – Artificial Neuroendocrine Engine
 
-New: [Local Multimodal Perception](docs/v0.8-perception.md).
+New: [Local LLM Advisor](docs/v0.9-llm.md).
+
+v0.8: [Local Multimodal Perception](docs/v0.8-perception.md).
 
 v0.7: [Synthetic Society](docs/v0.7-society.md).
 
@@ -11,6 +13,10 @@ v0.5: [Artificial Attachment Engine](docs/v0.5-attachment.md).
 v0.4: [Autonomous Preference Engine](docs/autonomous-preference.md) — controlled comparison of autonomous and forced exploration.
 
 v0.3: [Persistent Memory Engine](docs/persistent-memory.md) — SQLite checkpoints, deterministic resume and experience journal.
+
+## Current prototype
+
+Run `python3 -m unittest -v` to validate all modules. Versions 0.5–0.9 are experimental software components; live hardware and real LLM validation remain outside CI. See the version documentation above.
 
 ## v0.2 reference experiment
 
