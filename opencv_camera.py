@@ -53,6 +53,38 @@ def object_boxes(net,frame,threshold=.5):
     return boxes
 
 
+def load_face_detector():
+    """Bundled frontal-face cascade; no identity model or face embeddings."""
+    import cv2
+    from pathlib import Path
+    cascade = cv2.CascadeClassifier(str(Path(cv2.data.haarcascades) / 'haarcascade_frontalface_default.xml'))
+    if cascade.empty():
+        raise ValueError('Bundled frontal-face cascade unavailable; check OpenCV installation')
+    return cascade
+
+
+def face_boxes(cascade, frame):
+    """Generic frontal-face localization for the local preview only."""
+    import cv2
+    h, w = frame.shape[:2]
+    scale = min(1., 640 / w)
+    sw, sh = max(1, int(w * scale)), max(1, int(h * scale))
+    small = cv2.resize(frame, (sw, sh)) if (sw, sh) != (w, h) else frame
+    gray = cv2.equalizeHist(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
+    if sw < 30 or sh < 30:
+        return []
+    rects = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(30, 30))
+    boxes = []
+    for x, y, bw, bh in rects:
+        x1 = max(0, min(w - 1, int(x * w / sw)))
+        y1 = max(0, min(h - 1, int(y * h / sh)))
+        x2 = max(0, min(w - 1, int((x + bw) * w / sw)))
+        y2 = max(0, min(h - 1, int((y + bh) * h / sh)))
+        if x2 > x1 and y2 > y1:
+            boxes.append(('face', None, (x1, y1, x2, y2)))
+    return boxes
+
+
 class LocalAPI:
     def __init__(self,port=8765):
         if type(port) is not int or not 1<=port<=65535:
@@ -100,7 +132,8 @@ def main():
     parser.add_argument('--backend',choices=('auto','avfoundation','any'),default='auto')
     parser.add_argument('--frame-timeout',type=float,default=8.,help='Retry window in seconds for missing frames')
     parser.add_argument('--probe',action='store_true',help='Test camera without API, preview or detection')
-    parser.add_argument('--detect-person',action='store_true',help='Generic HOG person detector, no identity recognition')
+    parser.add_argument('--detect-person',action='store_true',help='Generic full-body and frontal-face detection, no identity recognition')
+    parser.add_argument('--detect-face',action='store_true',help='Frontal-face detection only; local preview')
     parser.add_argument('--model-config',help='Local MobileNet-SSD VOC Caffe prototxt')
     parser.add_argument('--model-weights',help='Matching local caffemodel file')
     args=parser.parse_args()
@@ -116,6 +149,7 @@ def main():
     try:
         api=None if args.probe else LocalAPI(args.port)
         net=cv2.dnn.readNetFromCaffe(args.model_config,args.model_weights) if args.model_config and not args.probe else None
+        faces=load_face_detector() if (args.detect_face or args.detect_person) and not args.probe else None
         hog=None
         if args.detect_person and not args.probe:
             hog=cv2.HOGDescriptor()
@@ -147,10 +181,16 @@ def main():
                         rects,weights=hog.detectMultiScale(small,winStride=(8,8),padding=(8,8),scale=1.05)
                         for (x,y,bw,bh),weight in zip(rects,weights):
                             boxes.append(('person (HOG)',float(weight),(int(x/scale),int(y/scale),int((x+bw)/scale),int((y+bh)/scale))))
+                if faces is not None:
+                    detected_faces=face_boxes(faces,frame)
+                    boxes.extend(detected_faces)
+                    label+=f' | Faces: {len(detected_faces)}'
                 next_sample=time.monotonic()+.5
             for name,confidence,(x1,y1,x2,y2) in boxes:
-                cv2.rectangle(frame,(x1,y1),(x2,y2),(0,255,0),2)
-                cv2.putText(frame,f'{name} {confidence:.2f}',(x1,max(15,y1-5)),cv2.FONT_HERSHEY_SIMPLEX,.45,(0,255,0),1)
+                color=(255,200,0) if name=='face' else (0,255,0)
+                cv2.rectangle(frame,(x1,y1),(x2,y2),color,2)
+                caption=name if confidence is None else f'{name} {confidence:.2f}'
+                cv2.putText(frame,caption,(x1,max(15,y1-5)),cv2.FONT_HERSHEY_SIMPLEX,.45,color,1)
             cv2.putText(frame,label,(10,24),cv2.FONT_HERSHEY_SIMPLEX,.55,(0,255,0),1)
             cv2.imshow('Digital DNA - local camera (Q to stop)',frame)
             if cv2.waitKey(1)&0xff in (ord('q'),ord('Q'),27):
