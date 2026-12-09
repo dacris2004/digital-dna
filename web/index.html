@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digital DNA 1.0</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/dashboard.js"></script></head>
+<title>Digital DNA 1.1</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/visual_features.js"></script><script defer src="/static/dashboard.js"></script><script defer src="/static/camera.js"></script></head>
 <body><main>
-<header><div><p class="eyebrow">DIGITAL DNA / RESEARCH CONSOLE</p><h1>Alpha <small>1.0</small></h1><p>Persistent virtual organism · simulation only</p></div><div id="status" role="status">Connecting</div></header>
+<header><div><p class="eyebrow">DIGITAL DNA / RESEARCH CONSOLE</p><h1>Alpha <small>1.1</small></h1><p>Persistent virtual organism · simulation only</p></div><div id="status" role="status">Connecting</div></header>
 <section class="controls"><button id="start">Start</button><button id="pause">Pause</button><button id="step">+1 tick</button><button id="batch">+100 ticks</button><button id="advise">Ask advisor</button></section>
 <p id="message" role="status"></p>
 <div class="grid"><section><h2>Internal state</h2><p id="cycle">Tick —</p><div id="meters"></div><h3>Stimulus values</h3><div id="stimuli"></div><p id="cue"></p></section>
 <section><h2>Virtual arena</h2><div id="arena" aria-label="11 by 11 simulated robot grid"></div><p id="pose"></p><p>No motor commands or physical movement.</p></section>
 <section><h2>Perception</h2><p>Send synthetic features, or take an explicit local camera and microphone sample. Only four normalized values are transmitted. Use non-personal signals.</p><div class="controls"><button id="cueA">A</button><button id="cueB">B</button><button id="cueC">C</button><button id="cueD">D</button></div><button id="capture">Sample camera + microphone</button><p id="advisor"></p></section>
-<section><h2>Social memory</h2><div id="peers"></div></section></div>
+<section><h2>Live visual perception</h2><p>Camera only. Preview stays in this browser; seven aggregate numbers are sampled twice per second. Camera stops on disconnect, hidden tab or Stop.</p><div class="controls"><button id="cameraStart" disabled>Start camera</button><button id="cameraStop" disabled>Stop camera</button></div><p id="cameraStatus" role="status">CAMERA OFF</p><video id="cameraPreview" muted playsinline hidden></video><div id="visionMeters"></div><p id="visionLatest"></p><h3>Visual memory</h3><div id="visionMemory"></div><p>Use non-personal scenes. Motion includes camera movement and lighting changes.</p></section><section><h2>Social memory</h2><div id="peers"></div></section></div>
 <section><h2>Recent experiences</h2><div class="scroll"><table><thead><tr><th>Tick</th><th>Cue</th><th>Action</th><th>Reward</th><th>Energy</th><th>Social event</th></tr></thead><tbody id="events"></tbody></table></div></section>
 <footer>Experimental computational analogues; not evidence of human emotions, consciousness or sexual orientation.</footer>
 </main></body></html>
