@@ -1,6 +1,8 @@
-# Digital DNA v1.0 — Integrated Virtual Organism
+# Digital DNA v1.1 — Visual Perception Engine
 
 **Experimental simulation, not physical robot control.**
+
+New: [Live camera, visual memory and optional OpenCV](docs/v1.1-vision.md).
 
 [Installation, dashboard, API, local LLM, Docker and ROS 2 telemetry](docs/v1.0-runtime.md).
 
