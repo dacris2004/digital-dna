@@ -1,8 +1,10 @@
-# Digital DNA v2.0 — Multimodal Virtual Organism
+# Digital DNA v3.0 — Cognitive Virtual Organism
 
 **Experimental simulation, not physical robot control.**
 
-New: [Multimodal runtime, feedback, voice and goals](docs/v2.0-multimodal.md).
+New: [Cognition, dialogue, planning and local deployment](docs/v3.0-cognition.md).
+
+v2.0: [Multimodal runtime, feedback, voice and goals](docs/v2.0-multimodal.md).
 
 v1.3: [Controlled attention experiments](docs/v1.3-lab.md).
 
