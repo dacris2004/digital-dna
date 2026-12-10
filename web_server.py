@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from llm_advisor import local_chat
 from runtime_engine import Runtime
+from multimodal import report
 
 STATIC=Path(__file__).resolve().parent/'web'
 HOSTS=['127.0.0.1','localhost']
@@ -45,7 +46,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 1.2',version='1.2.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 2.0',version='2.0.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -123,6 +124,46 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             return runtime.observe_presence(body)
         except ValueError as exc:
             raise HTTPException(422,str(exc))
+
+    @app.post('/api/audio')
+    async def audio(body:dict):
+        try:
+            return runtime.observe_audio(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/goals')
+    async def goals(body:dict):
+        if set(body)!={'enabled'}:
+            raise HTTPException(422,'Expected enabled')
+        try:
+            runtime.set_goals(body['enabled'])
+            return snapshot()
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/feedback')
+    async def feedback(body:dict):
+        if control['running']:
+            raise HTTPException(409,'Pause before feedback')
+        if set(body)!={'step','value'}:
+            raise HTTPException(422,'Expected step and value')
+        try:
+            runtime.give_feedback(body['step'],body['value'])
+            return snapshot()
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.get('/api/recall')
+    async def recall(cue:str=None,limit:int=10):
+        try:
+            return {'episodes':runtime.recall(cue,limit)}
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.get('/api/report')
+    async def voice_report():
+        return {'text':report(runtime.status(0)),'language':'ro-RO'}
 
     @app.post('/api/advise')
     async def advise(body:dict):
