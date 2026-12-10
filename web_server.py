@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from llm_advisor import local_chat
+from llm_advisor import local_chat, local_dialogue
 from runtime_engine import Runtime
 from multimodal import report
 
@@ -25,6 +25,9 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     token=secrets.token_urlsafe(32)
     control={'running':False,'error':None}
     provider=(lambda ctx:local_chat(ctx,model,model_port)) if model else None
+
+    dialog_provider=(lambda question,ctx:local_dialogue(question,ctx,model,model_port)) if model else None
+    dialogue_lock=asyncio.Lock()
 
     async def loop():
         while True:
@@ -46,7 +49,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 2.0',version='2.0.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 3.0',version='3.0.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -164,6 +167,27 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     @app.get('/api/report')
     async def voice_report():
         return {'text':report(runtime.status(0)),'language':'ro-RO'}
+
+    @app.post('/api/chat')
+    async def chat(body:dict):
+        if set(body)!={'question'}:
+            raise HTTPException(422,'Expected question')
+        if dialogue_lock.locked():
+            raise HTTPException(409,'One dialogue request at a time')
+        async with dialogue_lock:
+            try:
+                return await asyncio.to_thread(runtime.chat,body['question'],dialog_provider)
+            except ValueError as exc:
+                raise HTTPException(422,str(exc))
+
+    @app.post('/api/plan')
+    async def plan(body:dict):
+        if not {'x','y'}<=set(body)<= {'x','y','horizon'}:
+            raise HTTPException(422,'Expected x, y and optional horizon')
+        try:
+            return await asyncio.to_thread(runtime.plan,body['x'],body['y'],body.get('horizon',40))
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
 
     @app.post('/api/advise')
     async def advise(body:dict):

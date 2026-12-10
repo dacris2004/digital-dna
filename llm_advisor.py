@@ -105,3 +105,19 @@ def main():
 
 if __name__ == '__main__':
     main()
+
+def local_dialogue(question,ctx,model,port=11434):
+    """Read-only chat on loopback; model output is displayed as unverified text."""
+    if type(port) is not int or not 1<=port<=65535 or not isinstance(model,str) or not model.strip() or len(model)>128:
+        raise ValueError('Valid model and port required')
+    body=json.dumps({'model':model,'stream':False,'temperature':.2,'max_tokens':300,
+        'messages':[{'role':'system','content':'You describe a toy virtual simulation in Romanian. Use only supplied state for factual claims. State uncertainty. Do not claim consciousness, feelings or identify people. No tools or actions.'},
+                    {'role':'user','content':json.dumps({'question':question,'simulation':ctx},allow_nan=False)}]},allow_nan=False).encode()
+    request=urllib.request.Request(f'http://127.0.0.1:{port}/v1/chat/completions',
+                                   data=body,headers={'Content-Type':'application/json'})
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    with opener.open(request,timeout=30) as response:
+        raw=response.read(MAX_RESPONSE+1)
+    if len(raw)>MAX_RESPONSE:
+        raise ValueError('LLM response too large')
+    return json.loads(raw)['choices'][0]['message']['content']

@@ -88,6 +88,18 @@ class WebTests(unittest.TestCase):
         self.assertEqual(post('/api/audio',{'stop':True}).json()['status'],'unknown')
         self.assertEqual(post('/api/goals',{'enabled':False}).json()['goal']['selected'],'inactive')
 
+    def test_cognition_endpoints(self):
+        def post(path,body):
+            return self.client.post(path,json=body,headers=self.headers)
+        self.assertEqual(self.client.post('/api/chat',json={'question':'energie'}).status_code,403)
+        self.assertEqual(post('/api/chat',{'question':'energie'}).json()['source'],'deterministic')
+        self.assertEqual(post('/api/chat',{'question':'x'*501}).status_code,422)
+        self.assertEqual(post('/api/plan',{'x':8,'y':8}).json()['executed'],False)
+        self.assertEqual(post('/api/plan',{'x':11,'y':8}).status_code,422)
+        s=post('/api/step',{'steps':1}).json()
+        self.assertEqual(s['cognition']['total'],1)
+        self.assertEqual(self.client.get('/api/state').json()['step'],1)
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)
