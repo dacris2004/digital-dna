@@ -1,8 +1,10 @@
-# Digital DNA v1.3 — Experiment Lab
+# Digital DNA v2.0 — Multimodal Virtual Organism
 
 **Experimental simulation, not physical robot control.**
 
-New: [Controlled attention experiments](docs/v1.3-lab.md).
+New: [Multimodal runtime, feedback, voice and goals](docs/v2.0-multimodal.md).
+
+v1.3: [Controlled attention experiments](docs/v1.3-lab.md).
 
 v1.2: [Anonymous social perception and camera settings](docs/v1.2-social.md).
 
