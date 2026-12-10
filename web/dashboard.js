@@ -9,6 +9,7 @@ function controls(){
   for(const id of buttons) byId(id).disabled=!connected||busy||(id==='capture'&&capturing);
   if(window.DNACamera)window.DNACamera.controls(connected,busy,capturing);
   if(window.DNAMultimodal)window.DNAMultimodal.controls();
+  if(window.DNACognition)window.DNACognition.controls();
   byId('capture').disabled ||= Boolean(window.DNAMultimodal?.active());
   byId('capture').disabled ||= Boolean(window.DNACamera?.active());
   byId('start').disabled ||= running;
@@ -51,6 +52,7 @@ function render(s){
     for(const e of p.events.slice(-5).reverse()){const row=document.createElement('p');row.textContent='Sample '+e.sample+' · '+e.event;list.append(row);}
   }
   if(window.DNAMultimodal)window.DNAMultimodal.render(s);
+  if(window.DNACognition)window.DNACognition.render(s);
   if(s.error)text('message',s.error);
   controls();
 }

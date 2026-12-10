@@ -35,6 +35,7 @@ jobs:
           node --check web/dashboard.js
           node --check web/camera.js
           node --check web/multimodal.js
+          node --check web/cognition.js
           node web/test_visual_features.cjs
 
       - name: Synthetic attention benchmark
@@ -44,3 +45,7 @@ jobs:
       - name: Long-run multimodal benchmark
         if: matrix.python-version == '3.12'
         run: python long_run.py
+
+      - name: Cognitive integration benchmark
+        if: matrix.python-version == '3.12'
+        run: python cognitive_benchmark.py
