@@ -71,6 +71,23 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/state').json()['presence']['appearances'],1)
         self.assertEqual(self.client.post('/api/presence',json={'stop':True},headers=self.headers).json()['status'],'unknown')
 
+    def test_multimodal_endpoints(self):
+        def post(path,body):
+            return self.client.post(path,json=body,headers=self.headers)
+        self.assertEqual(self.client.post('/api/audio',json={'rms':.1,'peak':.2,'zero_crossings':0}).status_code,403)
+        self.assertEqual(post('/api/audio',{'rms':.8,'peak':.2,'zero_crossings':0}).status_code,422)
+        self.assertEqual(post('/api/audio',{'rms':.2,'peak':.3,'zero_crossings':.1}).status_code,200)
+        self.assertEqual(post('/api/goals',{'enabled':True}).json()['goal']['enabled'],True)
+        s=post('/api/step',{'steps':1}).json()
+        self.assertEqual(s['events'][0]['cue_source'],'audio')
+        self.assertEqual(s['episodes']['total'],1)
+        self.assertEqual(post('/api/feedback',{'step':1,'value':1}).json()['feedback']['total'],1)
+        self.assertEqual(post('/api/feedback',{'step':1,'value':1}).status_code,422)
+        self.assertEqual(len(self.client.get('/api/recall?cue=B').json()['episodes']),1)
+        self.assertEqual(self.client.get('/api/report').json()['language'],'ro-RO')
+        self.assertEqual(post('/api/audio',{'stop':True}).json()['status'],'unknown')
+        self.assertEqual(post('/api/goals',{'enabled':False}).json()['goal']['selected'],'inactive')
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)

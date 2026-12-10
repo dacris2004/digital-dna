@@ -8,6 +8,8 @@ function text(id,s){byId(id).textContent=s;}
 function controls(){
   for(const id of buttons) byId(id).disabled=!connected||busy||(id==='capture'&&capturing);
   if(window.DNACamera)window.DNACamera.controls(connected,busy,capturing);
+  if(window.DNAMultimodal)window.DNAMultimodal.controls();
+  byId('capture').disabled ||= Boolean(window.DNAMultimodal?.active());
   byId('capture').disabled ||= Boolean(window.DNACamera?.active());
   byId('start').disabled ||= running;
   for(const id of ['pause']) byId(id).disabled ||= !running;
@@ -48,6 +50,7 @@ function render(s){
     const list=byId('presenceEvents');list.replaceChildren();
     for(const e of p.events.slice(-5).reverse()){const row=document.createElement('p');row.textContent='Sample '+e.sample+' · '+e.event;list.append(row);}
   }
+  if(window.DNAMultimodal)window.DNAMultimodal.render(s);
   if(s.error)text('message',s.error);
   controls();
 }
@@ -65,7 +68,7 @@ async function connect(){
     socket=new WebSocket('ws://'+location.host+'/ws');
     socket.onopen=()=>{connected=true;controls();};
     socket.onmessage=e=>render(JSON.parse(e.data));
-    socket.onclose=()=>{connected=false;if(window.DNACamera)window.DNACamera.stop();controls();text('status','DISCONNECTED');retry=setTimeout(connect,1500);};
+    socket.onclose=()=>{connected=false;if(window.DNAMultimodal)window.DNAMultimodal.stop();if(window.DNACamera)window.DNACamera.stop();controls();text('status','DISCONNECTED');retry=setTimeout(connect,1500);};
     socket.onerror=()=>socket.close();
   }catch(e){connected=false;controls();retry=setTimeout(connect,1500);}
 }
@@ -76,7 +79,7 @@ byId('batch').onclick=()=>post('/api/step',{steps:100});
 byId('advise').onclick=async()=>{const r=await post('/api/advise',{});if(r)text('advisor','Suggested '+r.action+' · '+r.source+' · not executed · tick '+r.step);};
 for(const [i,n] of [...'ABCD'].entries())byId('cue'+n).onclick=()=>post('/api/observe',{brightness:i>=2?.8:.2,contrast:0,rms:i%2?.5:.1,zero_crossings:0});
 byId('capture').onclick=async()=>{
-  if(capturing||window.DNACamera?.active())return;
+  if(capturing||window.DNACamera?.active()||window.DNAMultimodal?.active())return;
   capturing=true;controls();
   let stream=null,ctx=null,video=null;
   try{

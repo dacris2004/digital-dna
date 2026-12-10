@@ -43,12 +43,14 @@ class State:
         return cls(agent, rng, attachment, data['step'])
 
 
-def tick(state, stimulus=None, attention=0.):
+def tick(state, stimulus=None, attention=0., action_bias=None):
     """Fixed synthetic environment reverses after 120 ticks; rest is an option."""
     if stimulus is not None and stimulus not in tuple(STIMULI):
         raise ValueError('Expected an abstract A-D cue')
     if not isinstance(attention,(int,float)) or not 0 <= attention <= 1:
         raise ValueError('Attention must be in [0,1]')
+    if action_bias is not None and (set(action_bias)!=set(tuple(STIMULI)+('rest',)) or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>.25 for v in action_bias.values())):
+        raise ValueError('Invalid bounded action bias')
     a = state.agent
     a.energy = min(1., a.energy + RECHARGE)
     target = 0 if state.step < SWITCH_STEP else 2
@@ -57,6 +59,8 @@ def tick(state, stimulus=None, attention=0.):
     scores = [a.utility(i, COSTS[i], 'full', a.energy) +
               .2*state.attachment.value(STIMULI[i]) + (.08*(1+attention) if STIMULI[i] == stimulus else 0.) if i is not None
               else .25 + .5*(1-a.energy) for i in choices]
+    if action_bias is not None:
+        scores=[s+action_bias[STIMULI[i] if i is not None else 'rest'] for s,i in zip(scores,choices)]
     peak = max(scores)
     weights = [math.exp((s-peak)/a.dna.temperature) for s in scores]
     total = sum(weights)

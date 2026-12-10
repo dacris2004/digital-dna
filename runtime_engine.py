@@ -17,11 +17,12 @@ from society_engine import Peer, Society
 from virtual_robot import Pose
 from visual_memory import VisualMemory
 from social_perception import PresenceMemory
+from multimodal import AcousticMemory, EpisodeMemory, FeedbackMemory, choose_goal, goal_bias, ACTIONS, report
 
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '1.3.0'
+VERSION = '2.0.0'
 
 
 def rng_restore(rng, data):
@@ -38,6 +39,11 @@ class World:
     vision: VisualMemory = field(default_factory=VisualMemory)
     visual_pending: bool = False
     presence: PresenceMemory = field(default_factory=PresenceMemory)
+    audio: AcousticMemory = field(default_factory=AcousticMemory)
+    episodes: EpisodeMemory = field(default_factory=EpisodeMemory)
+    feedback: FeedbackMemory = field(default_factory=FeedbackMemory)
+    goals_enabled: bool = False
+    last_goal: dict = field(default_factory=lambda:{'selected':'inactive','scores':{}})
 
     @classmethod
     def new(cls, seed, peers=4):
@@ -55,7 +61,7 @@ class World:
                  for p in self.society.peers.values()]
         return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
                            'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
-                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence)},sort_keys=True,allow_nan=False)
+                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence),'audio':asdict(self.audio),'episodes':asdict(self.episodes),'feedback':asdict(self.feedback),'goals_enabled':self.goals_enabled,'last_goal':self.last_goal},sort_keys=True,allow_nan=False)
 
     @classmethod
     def decode(cls, payload):
@@ -73,7 +79,9 @@ class World:
         rng_restore(society.rng,data['social_rng'])
         society.step = data['social_step']
         return cls(state,society,data['cue'],Pose(**data['pose']),
-                   VisualMemory(**data.get('vision',{})),data.get('visual_pending',False),PresenceMemory(**data.get('presence',{})))
+                   VisualMemory(**data.get('vision',{})),data.get('visual_pending',False),PresenceMemory(**data.get('presence',{})),
+                   AcousticMemory(**data.get('audio',{})),EpisodeMemory(**data.get('episodes',{})),
+                   FeedbackMemory(**data.get('feedback',{})),data.get('goals_enabled',False),data.get('last_goal',{'selected':'inactive','scores':{}}))
 
     def observe(self, features):
         if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
@@ -99,7 +107,19 @@ class World:
         attention=self.presence.consume_attention(now)
         if not enable_attention:
             attention=0.
-        event = tick(self.state,stimulus=cue,attention=attention)
+        audio=self.audio.consume(now)
+        source='visual' if visual else ('synthetic' if cue else None)
+        # Audio-only cue if there is no pending visual/manual observation.
+        if audio is not None and cue is None:
+            cue='B' if audio['rms']>=.15 else 'A'
+            source='audio'
+        bias=self.feedback.bias()
+        selected,scores=choose_goal(self.state.agent) if self.goals_enabled else ('inactive',{})
+        if self.goals_enabled:
+            extra=goal_bias(self.state.agent,selected)
+            bias={k:bias[k]+extra[k] for k in ACTIONS}
+        self.last_goal={'selected':selected,'scores':scores}
+        event = tick(self.state,stimulus=cue,attention=attention,action_bias=bias)
         if visual:
             self.vision.outcome(cue,event['action'],event['reward'])
         self.pose.advance(event['action'])
@@ -108,9 +128,11 @@ class World:
         # Alpha shares energy and attachment; no double recharge or decay.
         social = self.society.tick(prepared=('alpha',))
         self.state.agent.energy = alpha.energy
-        return {'step':self.state.step,'cue':cue,'cue_source':'visual' if visual else ('synthetic' if cue else None),'action':event['action'],
+        result={'step':self.state.step,'cue':cue,'cue_source':source,'audio':audio,'goal':selected,'action':event['action'],
                 'reward':event['reward'],'target':event['target'],'social_attention':attention,
                 'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
+        self.episodes.add(result)
+        return result
 
     def snapshot(self):
         a = self.state.agent
@@ -120,7 +142,9 @@ class World:
                 'affinity':{s:self.state.attachment.value(s) for s in STIMULI},
                 'curiosity':[a.dna.curiosity_gain/(1+n)**.5 for n in a.visits],
                 'pending_cue':self.cue,'vision':self.vision.snapshot(),'presence':self.presence.snapshot(time.time()),'society':self.society.summary(),'pose':asdict(self.pose),
-                'advisor':recommend(self.state,stimulus=self.cue),'actuation':False}
+                'advisor':recommend(self.state,stimulus=self.cue),'audio':self.audio.snapshot(time.time()),
+                'episodes':{'total':self.episodes.total,'recent':self.episodes.recall(limit=5)},
+                'feedback':asdict(self.feedback),'goal':{**self.last_goal,'enabled':self.goals_enabled},'actuation':False}
 
 
 class Runtime:
@@ -192,6 +216,47 @@ class Runtime:
                 world.presence.observe(body['detected'],now)
             self.save(db,world)
             return world.presence.snapshot(now)
+
+    def observe_audio(self,body):
+        with self.transaction() as db:
+            world=self.load(db)
+            now=time.time()
+            if isinstance(body,dict) and set(body)=={'stop'} and body['stop'] is True:
+                world.audio.stop()
+            else:
+                world.audio.observe(body,now)
+            self.save(db,world)
+            return world.audio.snapshot(now)
+
+    def set_goals(self,enabled):
+        if type(enabled) is not bool:
+            raise ValueError('Expected boolean enabled')
+        with self.transaction() as db:
+            world=self.load(db)
+            world.goals_enabled=enabled
+            if not enabled:
+                world.last_goal={'selected':'inactive','scores':{}}
+            self.save(db,world)
+            return world.snapshot()
+
+    def give_feedback(self,step,value):
+        if type(step) is not int or type(value) is not int or value not in (-1,1):
+            raise ValueError('Expected integer step and value +1/-1')
+        with self.transaction() as db:
+            world=self.load(db)
+            if step!=world.state.step or step<1:
+                raise ValueError('Feedback must refer to the current completed tick')
+            row=db.execute('SELECT payload FROM events WHERE step=?',(step,)).fetchone()
+            if row is None:
+                raise ValueError('Tick not found')
+            action=json.loads(row[0])['action']
+            world.feedback.apply(step,action,value)
+            self.save(db,world)
+            return asdict(world.feedback)
+
+    def recall(self,cue=None,limit=10):
+        with self.transaction() as db:
+            return self.load(db).episodes.recall(cue,limit)
 
     def status(self,limit=20):
         if type(limit) is not int or not 0<=limit<=MAX_EVENTS:
