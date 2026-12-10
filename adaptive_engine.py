@@ -66,6 +66,10 @@ def tick(state, stimulus=None, attention=0., action_bias=None):
     total = sum(weights)
     weights = [(1-a.dna.exploration)*w/total + a.dna.exploration/len(choices) for w in weights]
     choice = state.rng.choices(choices, weights=weights, k=1)[0]
+    names=[STIMULI[i] if i is not None else 'rest' for i in choices]
+    policy={'utilities':dict(zip(names,scores)),'probabilities':dict(zip(names,weights)),
+            'expected_reward':a.q[choice] if choice is not None else None,
+            'energy_after_recharge':a.energy}
     reward = None
     if choice is not None:
         a.energy -= COSTS[choice]
@@ -76,7 +80,7 @@ def tick(state, stimulus=None, attention=0., action_bias=None):
     state.step += 1
     return {'step': state.step, 'target': STIMULI[target],
             'action': STIMULI[choice] if choice is not None else 'rest',
-            'reward': reward, 'energy': a.energy}
+            'reward': reward, 'energy': a.energy, 'policy':policy}
 
 
 @contextmanager

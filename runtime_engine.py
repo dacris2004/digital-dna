@@ -17,12 +17,13 @@ from society_engine import Peer, Society
 from virtual_robot import Pose
 from visual_memory import VisualMemory
 from social_perception import PresenceMemory
+from cognition import Cognition, plan_route, grounded_context, dialogue
 from multimodal import AcousticMemory, EpisodeMemory, FeedbackMemory, choose_goal, goal_bias, ACTIONS, report
 
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '2.0.0'
+VERSION = '3.0.0'
 
 
 def rng_restore(rng, data):
@@ -44,6 +45,7 @@ class World:
     feedback: FeedbackMemory = field(default_factory=FeedbackMemory)
     goals_enabled: bool = False
     last_goal: dict = field(default_factory=lambda:{'selected':'inactive','scores':{}})
+    cognition: Cognition = field(default_factory=Cognition)
 
     @classmethod
     def new(cls, seed, peers=4):
@@ -61,7 +63,7 @@ class World:
                  for p in self.society.peers.values()]
         return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
                            'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
-                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence),'audio':asdict(self.audio),'episodes':asdict(self.episodes),'feedback':asdict(self.feedback),'goals_enabled':self.goals_enabled,'last_goal':self.last_goal},sort_keys=True,allow_nan=False)
+                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence),'audio':asdict(self.audio),'episodes':asdict(self.episodes),'feedback':asdict(self.feedback),'goals_enabled':self.goals_enabled,'last_goal':self.last_goal,'cognition':asdict(self.cognition)},sort_keys=True,allow_nan=False)
 
     @classmethod
     def decode(cls, payload):
@@ -81,7 +83,7 @@ class World:
         return cls(state,society,data['cue'],Pose(**data['pose']),
                    VisualMemory(**data.get('vision',{})),data.get('visual_pending',False),PresenceMemory(**data.get('presence',{})),
                    AcousticMemory(**data.get('audio',{})),EpisodeMemory(**data.get('episodes',{})),
-                   FeedbackMemory(**data.get('feedback',{})),data.get('goals_enabled',False),data.get('last_goal',{'selected':'inactive','scores':{}}))
+                   FeedbackMemory(**data.get('feedback',{})),data.get('goals_enabled',False),data.get('last_goal',{'selected':'inactive','scores':{}}),Cognition(**data.get('cognition',{})))
 
     def observe(self, features):
         if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
@@ -132,6 +134,7 @@ class World:
                 'reward':event['reward'],'target':event['target'],'social_attention':attention,
                 'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
         self.episodes.add(result)
+        self.cognition.observe(result,event['policy'])
         return result
 
     def snapshot(self):
@@ -144,7 +147,7 @@ class World:
                 'pending_cue':self.cue,'vision':self.vision.snapshot(),'presence':self.presence.snapshot(time.time()),'society':self.society.summary(),'pose':asdict(self.pose),
                 'advisor':recommend(self.state,stimulus=self.cue),'audio':self.audio.snapshot(time.time()),
                 'episodes':{'total':self.episodes.total,'recent':self.episodes.recall(limit=5)},
-                'feedback':asdict(self.feedback),'goal':{**self.last_goal,'enabled':self.goals_enabled},'actuation':False}
+                'feedback':asdict(self.feedback),'cognition':self.cognition.snapshot(),'goal':{**self.last_goal,'enabled':self.goals_enabled},'actuation':False}
 
 
 class Runtime:
@@ -265,6 +268,17 @@ class Runtime:
             result=self.load(db).snapshot()
             result['events']=[json.loads(r[0]) for r in db.execute('SELECT payload FROM events ORDER BY step DESC LIMIT ?',(limit,))]
             return result
+
+    def plan(self,x,y,horizon=40):
+        with self.transaction() as db:
+            world=self.load(db)
+        return {'step':world.state.step,**plan_route(world.pose,world.state.agent.energy,x,y,horizon)}
+
+    def chat(self,question,provider=None):
+        with self.transaction() as db:
+            world=self.load(db)
+            ctx=grounded_context(world.snapshot())
+        return dialogue(question,ctx,provider)
 
     def advise(self,provider=None):
         with self.transaction() as db:
