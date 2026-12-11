@@ -4,3 +4,9 @@ __pycache__/
 .env
 *.sqlite3
 .DS_Store
+
+# Local model sources and weights (not part of Digital DNA)
+/whisper.cpp/
+/whisper-models/
+/models-local/
+*.caffemodel

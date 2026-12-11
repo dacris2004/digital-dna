@@ -57,7 +57,7 @@ class EpisodeMemory:
 
     def add(self,event):
         self.total+=1
-        self.records.append({k:event.get(k) for k in ('step','cue','cue_source','audio','action','reward','energy','goal','social_attention')})
+        self.records.append({k:event.get(k) for k in ('step','cue','cue_source','audio','action','reward','energy','goal','social_attention','context','initiative')})
         self.records=self.records[-MAX_EPISODES:]
 
     def recall(self,cue=None,limit=10):

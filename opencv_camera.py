@@ -9,6 +9,7 @@ import urllib.request
 from llm_advisor import NoRedirect
 from visual_memory import validate
 from camera_config import camera_index
+from world_model import OBJECTS
 
 VOC = ('background','aeroplane','bicycle','bird','boat','bottle','bus','car','cat',
        'chair','cow','diningtable','dog','horse','motorbike','person','pottedplant',
@@ -136,6 +137,7 @@ def main():
     parser.add_argument('--probe',action='store_true',help='Test camera without API, preview or detection')
     parser.add_argument('--detect-person',action='store_true',help='Generic full-body and frontal-face detection, no identity recognition')
     parser.add_argument('--detect-face',action='store_true',help='Frontal-face detection only; local preview')
+    parser.add_argument('--semantic',action='store_true',help='Opt in to non-person object category observations; requires local SSD model')
     parser.add_argument('--model-config',help='Local MobileNet-SSD VOC Caffe prototxt')
     parser.add_argument('--model-weights',help='Matching local caffemodel file')
     args=parser.parse_args()
@@ -148,6 +150,8 @@ def main():
         parser.error('Frame timeout must be 1..60 seconds')
     if args.camera<0 or bool(args.model_config)!=bool(args.model_weights):
         parser.error('Nonnegative camera index; both trusted model files or neither')
+    if args.semantic and not args.probe and not args.model_config:
+        parser.error('--semantic requires --model-config and --model-weights')
     try:
         import cv2
     except ImportError:
@@ -155,6 +159,7 @@ def main():
     capture=None
     api=None
     social_started=False
+    semantic_started=False
     try:
         api=None if args.probe else LocalAPI(args.port)
         net=cv2.dnn.readNetFromCaffe(args.model_config,args.model_weights) if args.model_config and not args.probe else None
@@ -178,9 +183,16 @@ def main():
             now=time.monotonic()
             if now>=next_sample:
                 features,previous=extract(frame,previous)
-                result=api.send(features)
-                label=f"Cue {result['cue']} | samples {result['samples']} | motion {features['motion']:.3f}"
                 boxes=object_boxes(net,frame) if net is not None else []
+                if args.semantic:
+                    semantic_started=True
+                    labels=sorted({name for name,_,_ in boxes if name in OBJECTS})
+                    result=api.request('/api/scene',{'features':features,'labels':labels})
+                else:
+                    result=api.send(features)
+                label=f"Cue {result['cue']} | samples {result['samples']} | motion {features['motion']:.3f}"
+                if args.semantic:
+                    label+=' | objects '+str(len(labels))
                 if hog is not None:
                     # Bound detector input to 640 pixels wide.
                     h,w=frame.shape[:2]
@@ -219,6 +231,11 @@ def main():
         if capture is not None:
             capture.release()
             cv2.destroyAllWindows()
+        if semantic_started and api is not None:
+            try:
+                api.request('/api/objects',{'stop':True})
+            except (OSError,ValueError,KeyError):
+                pass
         if social_started and api is not None:
             try:
                 api.request('/api/presence',{'stop':True})

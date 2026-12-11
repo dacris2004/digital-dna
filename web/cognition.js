@@ -5,6 +5,7 @@
     byId('chatSend').disabled=!connected||pending;
     byId('planButton').disabled=!connected||planning;
     byId('chatSpeak').disabled=!answer;
+    byId('chatClear').disabled=!connected||pending;
   }
   async function send(path,body){
     const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-DNA-Token':token},body:JSON.stringify(body)});
@@ -15,7 +16,7 @@
     if(pending||!connected)return;
     const question=byId('chatQuestion').value.trim();if(!question)return;
     pending=true;refresh();answer='';text('chatAnswer','Processing…');text('chatSource','');
-    try{const res=await send('/api/chat',{question});answer=res.text;text('chatAnswer',answer);text('chatSource',res.source+' · snapshot tick '+res.step+(res.source==='llm'?' · unverified model output':''));if(byId('chatAutoSpeak').checked&&!document.hidden&&!window.DNAVoice?.active())byId('chatSpeak').onclick();}
+    try{const res=await send('/api/chat',{question,remember:byId('chatRemember').checked});answer=res.text;text('chatAnswer',answer);text('chatSource',res.source+' · snapshot tick '+res.step+(res.source==='llm'?' · unverified model output':''));if(byId('chatAutoSpeak').checked&&!document.hidden&&!window.DNAVoice?.active())byId('chatSpeak').onclick();}
     catch(e){text('chatAnswer',e.message);}finally{pending=false;refresh();}
   };
   byId('chatSpeak').onclick=()=>{
@@ -24,6 +25,12 @@
     const v=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('ro'));
     if(!v){text('chatSource','No installed local Romanian voice');return;}
     speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(answer);u.voice=v;u.lang=v.lang;speechSynthesis.speak(u);
+  };
+  byId('chatClear').onclick=async()=>{
+    if(pending||!connected)return;
+    pending=true;refresh();
+    try{await send('/api/conversation/clear',{});answer='';byId('chatQuestion').value='';text('chatAnswer','');text('chatSource','');text('chatMemoryStatus','Memory cleared');window.speechSynthesis?.cancel();}
+    catch(e){text('chatMemoryStatus',e.message);}finally{pending=false;refresh();}
   };
   byId('chatStopSpeech').onclick=()=>window.speechSynthesis?.cancel();
   byId('planButton').onclick=async()=>{
@@ -37,6 +44,7 @@
   function render(s){
     if(!s.cognition)return;
     text('chatMode',s.llm_enabled?'Optional local LLM configured':'Local rule-based dialogue');
+    text('chatMemoryStatus','RAM turns: '+(s.conversation_turns||0)+' / 6');
     const c=s.cognition,root=byId('concepts');root.replaceChildren();
     for(const [name,value] of Object.entries(c.concepts)){const p=document.createElement('p');p.textContent=name+' · '+value.count+' · last tick '+value.last_step;root.append(p);}
     if(!Object.keys(c.concepts).length)root.textContent='No semantic observations consumed yet.';

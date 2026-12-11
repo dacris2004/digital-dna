@@ -90,11 +90,21 @@ def grounded_context(snapshot):
             'goal':snapshot['goal']['selected'],'pose':snapshot['pose'],
             'concepts':c['concepts'],'last_decision':c['last_decision'],
             'episodes':snapshot['episodes']['total'],'feedback_count':snapshot['feedback']['total'],
+            'environment':{k:snapshot.get('environment',{}).get(k) for k in ('current_labels','object_status','object_counts','contexts_learned','last_plan')},
             'mode':'simulation'}
 
 
 def answer_local(question,ctx):
     q=question.casefold()
+    if any(x in q for x in ('ultima întrebare','ultima intrebare','ce te-am întrebat','ce te-am intrebat')):
+        history=ctx.get('conversation',[])
+        return ('Întrebarea anterioară: '+history[-1]['question']) if history else 'Nu am o întrebare anterioară memorată în această sesiune.'
+    if any(x in q for x in ('obiecte','object')):
+        env=ctx.get('environment',{})
+        labels=env.get('current_labels') or []
+        if env.get('object_status')!='sampling':
+            return 'Nu am detecții recente de obiecte. Pornește detectorul semantic.'
+        return ('Categorii detectate: '+', '.join(labels)) if labels else 'Detectorul nu a raportat obiecte în ultimul cadru.'
     if any(x in q for x in ('de ce','decizie','decision','why')):
         d=ctx['last_decision']
         if not d:
