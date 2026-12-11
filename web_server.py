@@ -3,6 +3,8 @@ import argparse
 import asyncio
 import json
 import secrets
+import subprocess
+import shutil
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -14,13 +16,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from llm_advisor import local_chat, local_dialogue
 from runtime_engine import Runtime
 from multimodal import report
+from voice_turn import transcribe_turn, MAX_WAV_BYTES
 
 STATIC=Path(__file__).resolve().parent/'web'
 HOSTS=['127.0.0.1','localhost']
 CSP="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 
-def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,interval=.5):
+def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,interval=.5,
+               speech_model=None,speech_executable='whisper-cli',speech_provider=None):
     runtime=Runtime(path,seed,peers)
     token=secrets.token_urlsafe(32)
     control={'running':False,'error':None}
@@ -28,6 +32,8 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
 
     dialog_provider=(lambda question,ctx:local_dialogue(question,ctx,model,model_port)) if model else None
     dialogue_lock=asyncio.Lock()
+    speech_lock=asyncio.Lock()
+    speech_enabled=bool(speech_model and (speech_provider is not None or (Path(speech_model).is_file() and shutil.which(speech_executable))))
 
     async def loop():
         while True:
@@ -49,7 +55,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 3.0',version='3.0.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 3.1',version='3.1.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -62,7 +68,8 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             return JSONResponse({'detail':'Cross-origin request rejected'},status_code=403)
         if request.method=='POST':
             size=request.headers.get('content-length')
-            if size is None or not size.isdecimal() or int(size)>4096:
+            limit=MAX_WAV_BYTES if request.url.path=='/api/transcribe' else 4096
+            if size is None or not size.isdecimal() or int(size)>limit:
                 return JSONResponse({'detail':'Request too large or missing length'},status_code=413)
             supplied=request.headers.get('x-dna-token','')
             if not secrets.compare_digest(supplied.encode(),token.encode()):
@@ -77,7 +84,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
 
     def snapshot():
         return {**runtime.status(),'running':control['running'],'error':control['error'],
-                'llm_enabled':provider is not None}
+                'llm_enabled':provider is not None,'speech_enabled':speech_enabled}
 
     @app.get('/')
     async def index():
@@ -168,6 +175,28 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     async def voice_report():
         return {'text':report(runtime.status(0)),'language':'ro-RO'}
 
+    @app.post('/api/transcribe')
+    async def transcribe(request:Request):
+        if not speech_enabled:
+            raise HTTPException(503,'Configure a local speech model first')
+        if request.headers.get('content-type','').split(';',1)[0].strip().lower()!='audio/wav':
+            raise HTTPException(415,'Expected audio/wav')
+        if speech_lock.locked():
+            raise HTTPException(409,'One transcription at a time')
+        async with speech_lock:
+            data=bytearray()
+            async for chunk in request.stream():
+                if len(data)+len(chunk)>MAX_WAV_BYTES:
+                    raise HTTPException(413,'Recording too large')
+                data.extend(chunk)
+            try:
+                kwargs={'provider':speech_provider} if speech_provider is not None else {}
+                return await asyncio.to_thread(transcribe_turn,bytes(data),speech_model,speech_executable,**kwargs)
+            except ValueError as exc:
+                raise HTTPException(422,str(exc))
+            except (OSError,subprocess.SubprocessError):
+                raise HTTPException(503,'Local transcription failed')
+
     @app.post('/api/chat')
     async def chat(body:dict):
         if set(body)!={'question'}:
@@ -222,10 +251,15 @@ def main():
     p.add_argument('--peers',type=int,default=4)
     p.add_argument('--model')
     p.add_argument('--model-port',type=int,default=11434)
+    p.add_argument('--speech-model',help='Path to trusted multilingual whisper.cpp model')
+    p.add_argument('--speech-executable',default='whisper-cli')
     a=p.parse_args()
+    if a.speech_model and (not Path(a.speech_model).is_file() or not shutil.which(a.speech_executable)):
+        p.error('Speech model or whisper-cli executable not found')
     if not 1<=a.port<=65535 or not 1<=a.model_port<=65535:
         p.error('Invalid port')
-    uvicorn.run(create_app(a.db,a.seed,a.peers,a.model,a.model_port),
+    uvicorn.run(create_app(a.db,a.seed,a.peers,a.model,a.model_port,
+                           speech_model=a.speech_model,speech_executable=a.speech_executable),
                 host='127.0.0.1',port=a.port)
 
 

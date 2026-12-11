@@ -23,7 +23,7 @@ from multimodal import AcousticMemory, EpisodeMemory, FeedbackMemory, choose_goa
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '3.0.0'
+VERSION = '3.1.0'
 
 
 def rng_restore(rng, data):
