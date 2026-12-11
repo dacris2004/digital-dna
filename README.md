@@ -1,8 +1,10 @@
-# Digital DNA v3.0 — Cognitive Virtual Organism
+# Digital DNA v3.1 — Local Voice Dialogue
 
 **Experimental simulation, not physical robot control.**
 
-New: [Cognition, dialogue, planning and local deployment](docs/v3.0-cognition.md).
+New: [Record, transcribe and speak locally](docs/v3.1-voice.md).
+
+v3.0: [Cognition, dialogue, planning and local deployment](docs/v3.0-cognition.md).
 
 v2.0: [Multimodal runtime, feedback, voice and goals](docs/v2.0-multimodal.md).
 

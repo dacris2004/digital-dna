@@ -25,7 +25,7 @@ jobs:
         if: matrix.python-version == '3.12'
         run: |
           python -c "from fastapi.testclient import TestClient; from web_server import create_app"
-          python -m unittest -v test_web_server
+          python -m unittest -v test_web_server test_voice_turn
       - name: Explicit optional detector tests
         if: matrix.python-version == '3.12'
         run: |
@@ -36,6 +36,9 @@ jobs:
           node --check web/camera.js
           node --check web/multimodal.js
           node --check web/cognition.js
+          node --check web/voice.js
+          node --check web/voice_worklet.js
+          node web/test_voice_wav.cjs
           node web/test_visual_features.cjs
 
       - name: Synthetic attention benchmark

@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const {encode}=require('./voice_wav.js');
+const samples=new Float32Array(48000).fill(.5);
+const buffer=encode(samples,48000);
+const v=new DataView(buffer);
+assert.equal(buffer.byteLength,32044);
+assert.equal(v.getUint32(24,true),16000);
+assert.equal(v.getUint16(22,true),1);
+assert.equal(v.getUint16(34,true),16);
+assert.equal(v.getUint32(40,true),32000);
+assert.equal(v.getInt16(44,true),16384);
+const negative=new Float32Array(44100).fill(-1);
+assert.equal(new DataView(encode(negative,44100)).getInt16(44,true),-32768);
+assert.throws(()=>encode(new Float32Array(100),48000));
+assert.throws(()=>encode(new Float32Array(48000*13),48000));
+assert.throws(()=>encode(new Float32Array(48000).fill(NaN),48000));
+console.log('Voice WAV encoding passed');
