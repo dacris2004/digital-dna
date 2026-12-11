@@ -17,6 +17,7 @@ from llm_advisor import local_chat, local_dialogue
 from runtime_engine import Runtime
 from multimodal import report
 from voice_turn import transcribe_turn, MAX_WAV_BYTES
+from conversation_memory import ConversationMemory
 
 STATIC=Path(__file__).resolve().parent/'web'
 HOSTS=['127.0.0.1','localhost']
@@ -32,6 +33,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
 
     dialog_provider=(lambda question,ctx:local_dialogue(question,ctx,model,model_port)) if model else None
     dialogue_lock=asyncio.Lock()
+    conversation=ConversationMemory()
     speech_lock=asyncio.Lock()
     speech_enabled=bool(speech_model and (speech_provider is not None or (Path(speech_model).is_file() and shutil.which(speech_executable))))
 
@@ -55,7 +57,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 3.1',version='3.1.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 4.0',version='4.0.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -84,7 +86,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
 
     def snapshot():
         return {**runtime.status(),'running':control['running'],'error':control['error'],
-                'llm_enabled':provider is not None,'speech_enabled':speech_enabled}
+                'llm_enabled':provider is not None,'speech_enabled':speech_enabled,'conversation_turns':len(conversation.turns)}
 
     @app.get('/')
     async def index():
@@ -139,6 +141,23 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     async def audio(body:dict):
         try:
             return runtime.observe_audio(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/objects')
+    async def objects(body:dict):
+        try:
+            return runtime.observe_objects(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/initiative')
+    async def initiative(body:dict):
+        if set(body)!={'enabled'}:
+            raise HTTPException(422,'Expected enabled')
+        try:
+            runtime.set_initiative(body['enabled'])
+            return snapshot()
         except ValueError as exc:
             raise HTTPException(422,str(exc))
 
@@ -199,15 +218,29 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
 
     @app.post('/api/chat')
     async def chat(body:dict):
-        if set(body)!={'question'}:
-            raise HTTPException(422,'Expected question')
+        if not {'question'}<=set(body)<= {'question','remember'} or type(body.get('remember',False)) is not bool:
+            raise HTTPException(422,'Expected question and optional boolean remember')
         if dialogue_lock.locked():
             raise HTTPException(409,'One dialogue request at a time')
         async with dialogue_lock:
             try:
-                return await asyncio.to_thread(runtime.chat,body['question'],dialog_provider)
+                remember=body.get('remember',False)
+                result=await asyncio.to_thread(runtime.chat,body['question'],dialog_provider,conversation.history() if remember else None)
+                if remember:
+                    conversation.append(body['question'],result)
+                return {**result,'remembered':remember,'conversation_turns':len(conversation.turns)}
             except ValueError as exc:
                 raise HTTPException(422,str(exc))
+
+    @app.post('/api/conversation/clear')
+    async def clear_conversation(body:dict):
+        if body:
+            raise HTTPException(422,'Expected empty object')
+        if dialogue_lock.locked():
+            raise HTTPException(409,'Wait for current dialogue before clearing')
+        async with dialogue_lock:
+            conversation.clear()
+        return {'conversation_turns':0}
 
     @app.post('/api/plan')
     async def plan(body:dict):
