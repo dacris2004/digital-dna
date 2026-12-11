@@ -5,7 +5,7 @@
   const active=()=>starting||stream!==null;
   const localStatus=s=>text('audioStatus',s);
   function refresh(){
-    byId('audioStart').disabled=!connected||busy||capturing||active()||document.hidden;
+    byId('audioStart').disabled=!connected||busy||capturing||active()||document.hidden||Boolean(window.DNAVoice?.active());
     byId('audioStop').disabled=!active();
     byId('goalsToggle').disabled=!connected||busy||!latest;
     const canRate=connected&&!busy&&latest&&!running&&latest.step>latest.feedback.last_step&&latest.step>0;
@@ -46,7 +46,7 @@
     if(g===generation)timer=setTimeout(()=>sample(g),500);
   }
   byId('audioStart').onclick=async()=>{
-    if(active()||!connected||capturing||document.hidden)return;
+    if(active()||!connected||capturing||document.hidden||window.DNAVoice?.active())return;
     const g=++generation;starting=true;localStatus('REQUESTING MICROPHONE PERMISSION');controls();
     let acquired=null;
     try{
