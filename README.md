@@ -1,8 +1,10 @@
-# Digital DNA v3.1 — Local Voice Dialogue
+# Digital DNA v4.0 — Multimodal Cognitive Agent
 
 **Experimental simulation, not physical robot control.**
 
-New: [Record, transcribe and speak locally](docs/v3.1-voice.md).
+New: [World model, conversation context and virtual initiative](docs/v4.0-world-model.md).
+
+v3.1: [Record, transcribe and speak locally](docs/v3.1-voice.md).
 
 v3.0: [Cognition, dialogue, planning and local deployment](docs/v3.0-cognition.md).
 

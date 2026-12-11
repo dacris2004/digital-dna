@@ -183,13 +183,15 @@ def main():
             now=time.monotonic()
             if now>=next_sample:
                 features,previous=extract(frame,previous)
-                result=api.send(features)
-                label=f"Cue {result['cue']} | samples {result['samples']} | motion {features['motion']:.3f}"
                 boxes=object_boxes(net,frame) if net is not None else []
                 if args.semantic:
                     semantic_started=True
                     labels=sorted({name for name,_,_ in boxes if name in OBJECTS})
-                    api.request('/api/objects',{'labels':labels})
+                    result=api.request('/api/scene',{'features':features,'labels':labels})
+                else:
+                    result=api.send(features)
+                label=f"Cue {result['cue']} | samples {result['samples']} | motion {features['motion']:.3f}"
+                if args.semantic:
                     label+=' | objects '+str(len(labels))
                 if hog is not None:
                     # Bound detector input to 640 pixels wide.

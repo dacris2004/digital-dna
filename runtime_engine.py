@@ -139,9 +139,11 @@ class World:
         result={'step':self.state.step,'cue':cue,'cue_source':source,'audio':audio,'goal':selected,'action':event['action'],
                 'reward':event['reward'],'target':event['target'],'social_attention':attention,
                 'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
-        self.episodes.add(result)
         self.cognition.observe(result,event['policy'])
         self.environment.learn(context,result,q_before)
+        result['context']=context
+        result['initiative']=dict(self.environment.last_plan)
+        self.episodes.add(result)
         return result
 
     def snapshot(self):
@@ -237,6 +239,16 @@ class Runtime:
                 world.audio.observe(body,now)
             self.save(db,world)
             return world.audio.snapshot(now)
+
+    def observe_scene(self,body):
+        if not isinstance(body,dict) or set(body)!={'features','labels'}:
+            raise ValueError('Expected visual features and object labels')
+        with self.transaction() as db:
+            world=self.load(db)
+            world.environment.observe_objects(body['labels'],time.time())
+            cue=world.observe_visual(body['features'])
+            self.save(db,world)
+            return {'cue':cue,'applies_to':'next_tick','samples':world.vision.total}
 
     def observe_objects(self,body):
         if not isinstance(body,dict) or (set(body)!={'labels'} and body!={'stop':True}):

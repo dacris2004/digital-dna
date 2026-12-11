@@ -37,6 +37,7 @@ jobs:
           node --check web/multimodal.js
           node --check web/cognition.js
           node --check web/voice.js
+          node --check web/world_model.js
           node --check web/voice_worklet.js
           node web/test_voice_wav.cjs
           node web/test_visual_features.cjs
@@ -52,3 +53,7 @@ jobs:
       - name: Cognitive integration benchmark
         if: matrix.python-version == '3.12'
         run: python cognitive_benchmark.py
+
+      - name: World model and virtual initiative benchmark
+        if: matrix.python-version == '3.12'
+        run: python world_benchmark.py

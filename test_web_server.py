@@ -100,6 +100,24 @@ class WebTests(unittest.TestCase):
         self.assertEqual(s['cognition']['total'],1)
         self.assertEqual(self.client.get('/api/state').json()['step'],1)
 
+    def test_v4_world_and_conversation(self):
+        def post(path,body):
+            return self.client.post(path,json=body,headers=self.headers)
+        features=dict(brightness=.8,contrast=.2,motion=.1,red=.7,green=.6,blue=.5,edges=.1)
+        self.assertEqual(self.client.post('/api/scene',json={'features':features,'labels':['chair']}).status_code,403)
+        self.assertEqual(post('/api/scene',{'features':features,'labels':['person']}).status_code,422)
+        self.assertEqual(post('/api/scene',{'features':features,'labels':['chair']}).status_code,200)
+        self.assertEqual(post('/api/initiative',{'enabled':True}).json()['environment']['enabled'],True)
+        s=post('/api/step',{'steps':1}).json()
+        self.assertEqual(s['events'][0]['context']['objects'],['chair'])
+        self.assertEqual(post('/api/chat',{'question':'energie'}).json()['conversation_turns'],0)
+        self.assertEqual(post('/api/chat',{'question':'energie','remember':True}).json()['conversation_turns'],1)
+        self.assertIn('energie',post('/api/chat',{'question':'ultima întrebare','remember':True}).json()['text'])
+        self.assertEqual(post('/api/chat',{'question':'ultima întrebare'}).json()['text'],'Nu am o întrebare anterioară memorată în această sesiune.')
+        self.assertEqual(post('/api/conversation/clear',{}).json()['conversation_turns'],0)
+        self.assertEqual(post('/api/objects',{'stop':True}).json()['object_status'],'unknown')
+        self.assertEqual(post('/api/initiative',{'enabled':False}).json()['environment']['last_plan'],{})
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)

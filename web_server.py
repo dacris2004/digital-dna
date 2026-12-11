@@ -144,6 +144,13 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
         except ValueError as exc:
             raise HTTPException(422,str(exc))
 
+    @app.post('/api/scene')
+    async def scene(body:dict):
+        try:
+            return runtime.observe_scene(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
     @app.post('/api/objects')
     async def objects(body:dict):
         try:
