@@ -15,11 +15,11 @@
     if(pending||!connected)return;
     const question=byId('chatQuestion').value.trim();if(!question)return;
     pending=true;refresh();answer='';text('chatAnswer','Processing…');text('chatSource','');
-    try{const res=await send('/api/chat',{question});answer=res.text;text('chatAnswer',answer);text('chatSource',res.source+' · snapshot tick '+res.step+(res.source==='llm'?' · unverified model output':''));}
+    try{const res=await send('/api/chat',{question});answer=res.text;text('chatAnswer',answer);text('chatSource',res.source+' · snapshot tick '+res.step+(res.source==='llm'?' · unverified model output':''));if(byId('chatAutoSpeak').checked&&!document.hidden&&!window.DNAVoice?.active())byId('chatSpeak').onclick();}
     catch(e){text('chatAnswer',e.message);}finally{pending=false;refresh();}
   };
   byId('chatSpeak').onclick=()=>{
-    if(!answer)return;
+    if(!answer||window.DNAVoice?.active())return;
     if(!window.speechSynthesis){text('chatSource','Speech synthesis unavailable');return;}
     const v=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('ro'));
     if(!v){text('chatSource','No installed local Romanian voice');return;}
