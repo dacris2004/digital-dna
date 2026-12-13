@@ -131,6 +131,21 @@ class WebTests(unittest.TestCase):
         self.assertEqual(post('/api/adaptive',{'enabled':False}).json()['adaptive']['last_plan'],{})
         self.assertFalse(self.client.get('/api/state').json()['adaptive']['enabled'])
 
+    def test_v6_meta_endpoint(self):
+        def post(path,body):
+            return self.client.post(path,json=body,headers=self.headers)
+        self.assertEqual(self.client.post('/api/metacognition',json={'enabled':True}).status_code,403)
+        self.assertEqual(post('/api/metacognition',{'enabled':'yes'}).status_code,422)
+        self.assertTrue(post('/api/metacognition',{'enabled':True}).json()['metacognition']['enabled'])
+        post('/api/initiative',{'enabled':True})
+        post('/api/adaptive',{'enabled':True})
+        s=post('/api/step',{'steps':2}).json()
+        self.assertEqual(s['version'],'6.0.0')
+        self.assertEqual(s['metacognition']['ticks'],2)
+        self.assertTrue(s['metacognition']['last_assessment']['active'])
+        self.assertEqual(post('/api/metacognition',{'enabled':False}).json()['metacognition']['last_assessment'],{})
+        self.assertFalse(self.client.get('/api/state').json()['metacognition']['enabled'])
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)

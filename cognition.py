@@ -91,6 +91,7 @@ def grounded_context(snapshot):
             'concepts':c['concepts'],'last_decision':c['last_decision'],
             'episodes':snapshot['episodes']['total'],'feedback_count':snapshot['feedback']['total'],
             'environment':{k:snapshot.get('environment',{}).get(k) for k in ('current_labels','object_status','object_counts','contexts_learned','last_plan')},
+            'metacognition':{k:snapshot.get('metacognition',{}).get(k) for k in ('samples','brier','ece','drift_warning','last_assessment')},
             'mode':'simulation'}
 
 
@@ -105,6 +106,13 @@ def answer_local(question,ctx):
         if env.get('object_status')!='sampling':
             return 'Nu am detecții recente de obiecte. Pornește detectorul semantic.'
         return ('Categorii detectate: '+', '.join(labels)) if labels else 'Detectorul nu a raportat obiecte în ultimul cadru.'
+    if any(x in q for x in ('incertitud','sigur','uncertainty','strategie')):
+        m=ctx.get('metacognition',{})
+        a=m.get('last_assessment') or {}
+        if not a:
+            return 'Nu am încă o evaluare a incertitudinii. Pornește simularea.'
+        insufficient=[k for k,v in a['actions'].items() if v['insufficient']]
+        return ('Strategie: '+a['strategy']+'. Dovezi contextuale insuficiente pentru: '+(', '.join(insufficient) or 'niciuna dintre acțiunile A-D')+'. Indicii sunt euristici, nu certitudini.')
     if any(x in q for x in ('de ce','decizie','decision','why')):
         d=ctx['last_decision']
         if not d:
