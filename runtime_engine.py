@@ -284,6 +284,7 @@ class Runtime:
                 world.adaptive.target=None
                 world.adaptive.target_age=0
                 world.adaptive.last_plan={}
+                world.environment.last_plan={}
             self.save(db,world)
             return world.snapshot()
 
@@ -295,6 +296,9 @@ class Runtime:
             world.environment.enabled=enabled
             if not enabled:
                 world.environment.last_plan={}
+                world.adaptive.target=None
+                world.adaptive.target_age=0
+                world.adaptive.last_plan={}
             self.save(db,world)
             return world.snapshot()
 

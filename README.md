@@ -1,8 +1,10 @@
-# Digital DNA v4.0 — Multimodal Cognitive Agent
+# Digital DNA v5.0 — Adaptive Cognitive Agent
 
 **Experimental simulation, not physical robot control.**
 
-New: [World model, conversation context and virtual initiative](docs/v4.0-world-model.md).
+New: [Adaptive predictions, memory consolidation and evaluation](docs/v5.0-adaptive.md).
+
+v4.0: [World model, conversation context and virtual initiative](docs/v4.0-world-model.md).
 
 v3.1: [Record, transcribe and speak locally](docs/v3.1-voice.md).
 

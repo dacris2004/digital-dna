@@ -118,6 +118,19 @@ class WebTests(unittest.TestCase):
         self.assertEqual(post('/api/objects',{'stop':True}).json()['object_status'],'unknown')
         self.assertEqual(post('/api/initiative',{'enabled':False}).json()['environment']['last_plan'],{})
 
+    def test_v5_adaptive_endpoint(self):
+        def post(path,body):
+            return self.client.post(path,json=body,headers=self.headers)
+        self.assertEqual(self.client.post('/api/adaptive',json={'enabled':True}).status_code,403)
+        self.assertEqual(post('/api/adaptive',{'enabled':1}).status_code,422)
+        self.assertTrue(post('/api/adaptive',{'enabled':True}).json()['adaptive']['enabled'])
+        post('/api/initiative',{'enabled':True})
+        s=post('/api/step',{'steps':2}).json()
+        self.assertEqual(s['adaptive']['ticks'],2)
+        self.assertTrue(s['adaptive']['last_plan'])
+        self.assertEqual(post('/api/adaptive',{'enabled':False}).json()['adaptive']['last_plan'],{})
+        self.assertFalse(self.client.get('/api/state').json()['adaptive']['enabled'])
+
     def test_start_pause(self):
         self.assertTrue(self.client.post('/api/control',json={'running':True},headers=self.headers).json()['running'])
         self.assertEqual(self.client.post('/api/step',json={'steps':1},headers=self.headers).status_code,409)
