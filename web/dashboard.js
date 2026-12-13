@@ -13,6 +13,7 @@ function controls(){
   if(window.DNAVoice)window.DNAVoice.controls();
   if(window.DNAWorldModel)window.DNAWorldModel.controls();
   if(window.DNAAdaptive)window.DNAAdaptive.controls();
+  if(window.DNAMeta)window.DNAMeta.controls();
   byId('capture').disabled ||= Boolean(window.DNAVoice?.active());
   byId('capture').disabled ||= Boolean(window.DNAMultimodal?.active());
   byId('capture').disabled ||= Boolean(window.DNACamera?.active());
@@ -60,6 +61,7 @@ function render(s){
   if(window.DNAVoice)window.DNAVoice.render(s);
   if(window.DNAWorldModel)window.DNAWorldModel.render(s);
   if(window.DNAAdaptive)window.DNAAdaptive.render(s);
+  if(window.DNAMeta)window.DNAMeta.render(s);
   if(s.error)text('message',s.error);
   controls();
 }

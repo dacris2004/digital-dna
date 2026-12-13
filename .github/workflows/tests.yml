@@ -39,6 +39,7 @@ jobs:
           node --check web/voice.js
           node --check web/world_model.js
           node --check web/adaptive.js
+          node --check web/metacognition.js
           node --check web/voice_worklet.js
           node web/test_voice_wav.cjs
           node web/test_visual_features.cjs
@@ -62,3 +63,7 @@ jobs:
       - name: Adaptive cognition and reversal benchmark
         if: matrix.python-version == '3.12'
         run: python adaptive_benchmark.py
+
+      - name: Metacognitive strategy and calibration benchmark
+        if: matrix.python-version == '3.12'
+        run: python meta_benchmark.py

@@ -1,8 +1,10 @@
-# Digital DNA v5.0 — Adaptive Cognitive Agent
+# Digital DNA v6.0 — Metacognitive Agent
 
 **Experimental simulation, not physical robot control.**
 
-New: [Adaptive predictions, memory consolidation and evaluation](docs/v5.0-adaptive.md).
+New: [Uncertainty, calibration and strategy selection](docs/v6.0-metacognition.md).
+
+v5.0: [Adaptive predictions, memory consolidation and evaluation](docs/v5.0-adaptive.md).
 
 v4.0: [World model, conversation context and virtual initiative](docs/v4.0-world-model.md).
 
