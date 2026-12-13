@@ -57,7 +57,7 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
             with suppress(asyncio.CancelledError):
                 await task
 
-    app=FastAPI(title='Digital DNA 4.0',version='4.0.0',lifespan=lifespan,
+    app=FastAPI(title='Digital DNA 5.0',version='5.0.0',lifespan=lifespan,
                 docs_url=None,redoc_url=None,openapi_url=None)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=HOSTS)
     app.mount('/static',StaticFiles(directory=STATIC),name='static')
@@ -155,6 +155,16 @@ def create_app(path='world.sqlite3',seed=42,peers=4,model=None,model_port=11434,
     async def objects(body:dict):
         try:
             return runtime.observe_objects(body)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc))
+
+    @app.post('/api/adaptive')
+    async def adaptive(body:dict):
+        if set(body)!={'enabled'}:
+            raise HTTPException(422,'Expected enabled')
+        try:
+            runtime.set_adaptive(body['enabled'])
+            return snapshot()
         except ValueError as exc:
             raise HTTPException(422,str(exc))
 
