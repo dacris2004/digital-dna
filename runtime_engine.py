@@ -19,13 +19,14 @@ from visual_memory import VisualMemory
 from social_perception import PresenceMemory
 from world_model import WorldModel
 from adaptive_cognition import AdaptiveCognition
+from metacognition import Metacognition
 from cognition import Cognition, plan_route, grounded_context, dialogue
 from multimodal import AcousticMemory, EpisodeMemory, FeedbackMemory, choose_goal, goal_bias, ACTIONS, report
 
 SCHEMA = 100
 MAX_BATCH = 1000
 MAX_EVENTS = 200
-VERSION = '5.0.0'
+VERSION = '6.0.0'
 
 
 def rng_restore(rng, data):
@@ -50,6 +51,7 @@ class World:
     cognition: Cognition = field(default_factory=Cognition)
     environment: WorldModel = field(default_factory=WorldModel)
     adaptive: AdaptiveCognition = field(default_factory=AdaptiveCognition)
+    meta: Metacognition = field(default_factory=Metacognition)
 
     @classmethod
     def new(cls, seed, peers=4):
@@ -67,7 +69,7 @@ class World:
                  for p in self.society.peers.values()]
         return json.dumps({'state':json.loads(self.state.encode()),'peers':peers,
                            'social_rng':self.society.rng.getstate(),'social_step':self.society.step,
-                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence),'audio':asdict(self.audio),'episodes':asdict(self.episodes),'feedback':asdict(self.feedback),'goals_enabled':self.goals_enabled,'last_goal':self.last_goal,'cognition':asdict(self.cognition),'environment':asdict(self.environment),'adaptive':asdict(self.adaptive)},sort_keys=True,allow_nan=False)
+                           'cue':self.cue,'pose':asdict(self.pose),'vision':asdict(self.vision),'visual_pending':self.visual_pending,'presence':asdict(self.presence),'audio':asdict(self.audio),'episodes':asdict(self.episodes),'feedback':asdict(self.feedback),'goals_enabled':self.goals_enabled,'last_goal':self.last_goal,'cognition':asdict(self.cognition),'environment':asdict(self.environment),'adaptive':asdict(self.adaptive),'meta':asdict(self.meta)},sort_keys=True,allow_nan=False)
 
     @classmethod
     def decode(cls, payload):
@@ -87,7 +89,7 @@ class World:
         return cls(state,society,data['cue'],Pose(**data['pose']),
                    VisualMemory(**data.get('vision',{})),data.get('visual_pending',False),PresenceMemory(**data.get('presence',{})),
                    AcousticMemory(**data.get('audio',{})),EpisodeMemory(**data.get('episodes',{})),
-                   FeedbackMemory(**data.get('feedback',{})),data.get('goals_enabled',False),data.get('last_goal',{'selected':'inactive','scores':{}}),Cognition(**data.get('cognition',{})),WorldModel(**data.get('environment',{})),AdaptiveCognition(**data.get('adaptive',{})))
+                   FeedbackMemory(**data.get('feedback',{})),data.get('goals_enabled',False),data.get('last_goal',{'selected':'inactive','scores':{}}),Cognition(**data.get('cognition',{})),WorldModel(**data.get('environment',{})),AdaptiveCognition(**data.get('adaptive',{})),Metacognition(**data.get('meta',{})))
 
     def observe(self, features):
         if not isinstance(features,dict) or set(features)!={'brightness','contrast','rms','zero_crossings'}:
@@ -133,6 +135,9 @@ class World:
             extra=adaptive_bias
         else:
             extra=self.environment.initiative(self.state.agent,self.pose,context)
+        extra=self.meta.choose(self.state.agent,self.pose,self.environment,self.adaptive,context['key'],extra)
+        if self.meta.last_assessment['active']:
+            self.environment.last_plan={'goal':self.meta.last_assessment['strategy'],'target':self.adaptive.target,'next':self.meta.last_assessment['suggested']}
         bias={k:max(-.25,min(.25,bias[k]+extra[k])) for k in ACTIONS}
         event = tick(self.state,stimulus=cue,attention=attention,action_bias=bias)
         if visual:
@@ -147,11 +152,14 @@ class World:
                 'reward':event['reward'],'target':event['target'],'social_attention':attention,
                 'energy':alpha.energy,'social':social,'pose':asdict(self.pose),'actuation':False}
         self.cognition.observe(result,event['policy'])
+        new_cell=f'{self.pose.x},{self.pose.y}' not in self.environment.cells
+        self.meta.observe(context['key'],result,q_before,self.adaptive,new_cell)
         self.environment.learn(context,result,q_before)
         self.adaptive.observe(context['key'],result,q_before)
         result['context']=context
         result['initiative']=dict(self.environment.last_plan)
         result['adaptive_prediction']=dict(self.adaptive.last_prediction)
+        result['metacognition']=dict(self.meta.last_outcome)
         self.episodes.add(result)
         return result
 
@@ -165,7 +173,7 @@ class World:
                 'pending_cue':self.cue,'vision':self.vision.snapshot(),'presence':self.presence.snapshot(time.time()),'society':self.society.summary(),'pose':asdict(self.pose),
                 'advisor':recommend(self.state,stimulus=self.cue),'audio':self.audio.snapshot(time.time()),
                 'episodes':{'total':self.episodes.total,'recent':self.episodes.recall(limit=5)},
-                'feedback':asdict(self.feedback),'cognition':self.cognition.snapshot(),'environment':self.environment.snapshot(time.time()),'adaptive':self.adaptive.snapshot(),'goal':{**self.last_goal,'enabled':self.goals_enabled},'actuation':False}
+                'feedback':asdict(self.feedback),'cognition':self.cognition.snapshot(),'environment':self.environment.snapshot(time.time()),'adaptive':self.adaptive.snapshot(),'metacognition':self.meta.snapshot(),'goal':{**self.last_goal,'enabled':self.goals_enabled},'actuation':False}
 
 
 class Runtime:
@@ -274,6 +282,18 @@ class Runtime:
             self.save(db,world)
             return world.environment.snapshot(now)
 
+    def set_metacognition(self,enabled):
+        if type(enabled) is not bool:
+            raise ValueError('Expected boolean enabled')
+        with self.transaction() as db:
+            world=self.load(db)
+            world.meta.enabled=enabled
+            world.meta.clear_assessment()
+            if not enabled:
+                world.environment.last_plan={}
+            self.save(db,world)
+            return world.snapshot()
+
     def set_adaptive(self,enabled):
         if type(enabled) is not bool:
             raise ValueError('Expected boolean enabled')
@@ -285,6 +305,7 @@ class Runtime:
                 world.adaptive.target_age=0
                 world.adaptive.last_plan={}
                 world.environment.last_plan={}
+                world.meta.clear_assessment()
             self.save(db,world)
             return world.snapshot()
 
@@ -299,6 +320,7 @@ class Runtime:
                 world.adaptive.target=None
                 world.adaptive.target_age=0
                 world.adaptive.last_plan={}
+                world.meta.clear_assessment()
             self.save(db,world)
             return world.snapshot()
 
